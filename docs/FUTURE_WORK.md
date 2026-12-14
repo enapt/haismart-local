@@ -21,6 +21,58 @@ keeps its own when it moves between the two sections. Expect the sequence to hav
 
 ## Open items
 
+### 82. Retained accounts — routed to the India centre by the sign-in reply's `identify`, whatever their region; read from the app, not yet seen on a retained account
+
+**2026-12-14, issue #22 (a wall-split AC, `HSU-19VRA22` / `AAC1TRE01`, in Malaysia, zone 60).** Sign-in
+succeeded, the device list from `uhome-sgp` came back empty with a success code, and `gw-sgp` answered
+`errNo=15` for both appliances — the same signature as issue #18, from a region item 72's rule sends to
+Singapore.
+
+**The app's rule has two inputs, not one** (`haismart-5-5-0.apk`, read from the bytecode):
+
+* `MultiDataCenterManager.isRetainedUser()` is `AuthData.identify != "1"`. `identify` arrives in the
+  sign-in reply's `tokenInfo` (the sign-in page passes `tokenInfo.identify` and `zoneInfo` to the native
+  user store) and again in every token-refresh reply.
+* For a retained account `changeHost` rewrites every host on the directory's `indiaApi4RetainedUsers`
+  list to the India centre's host for the same role. The list names **both** centres' `uhome`, `uws`,
+  `gw`, `acadvance`, `utrace`, `iot-portal`, `mp-stp` and `ai` hosts, so a Singapore host is sent to
+  India too. Paths on the directory's `ignore` list (the resource and version endpoints) are not
+  rewritten.
+* The SDK side (`getCurrentDataCenterForUSdk`, which supplies the key gateway) returns India for a
+  retained account before it looks at the zone.
+* Otherwise the zone decides: the REST hosts by the region chosen in the app (`sea_country_code`), the
+  SDK by the sign-in reply's `zoneInfo`. On a password sign-in those are the same value.
+* Every request after sign-in carries an `identify` header with the account's value.
+
+**What the integration does:** `Domains.for_account(zone, identify)` is India for zone 91 or for any
+`identify` other than `"1"`, Singapore otherwise. `HaierCloud` reads the flag from the sign-in and
+every refresh reply, moves its own hosts when the flag says so (unless they were pinned), and sends
+the header. The config entry keeps the flag (`identify`), so a client rebuilt for a key rotation
+starts in the right centre, and the token refresh itself goes there. A refresh reply that reports a
+different flag is followed and stored. The CLI's key fetch uses the same rule.
+
+**One deliberate difference from the app:** an absent or empty `identify` leaves the zone to decide.
+The app would treat an empty value as retained (`"1".equals("")` is false). Every entry stored before
+the flag was kept has none, and those appliances were found where the zone put them.
+
+**Measured here:** on our own zone-66 account, whose two appliances are on Singapore, the refresh
+reply carries `identify: "1"` and `zoneInfo: "66"`. `uhome-sgp` lists both appliances and `uhome-sea`
+lists none, with and without the `identify` header. So `"1"` is the ordinary value and the header
+changes nothing for an ordinary account. **Not measured:** a retained account's own reply, the value
+it carries, or its appliances being on `-sea`. That is read from the app, not observed. Issue #22's
+reporter can confirm it by signing in once.
+
+**Also from the app, and fixed in the same change:** the sign-in page offers Apple sign-in beside
+Google and Facebook (`socialLoginFn`). An Apple sign-in has no password either, so the setup text and
+the "no devices" message now name all three.
+
+**Sought and not found:** a newer copy of the data-centre directory than the one bundled
+(`configFile@MultiDataCenter@1.1.1.json`). The app asks for it as a `configFile` resource, but on
+`uhome-sea` `resources/v1/list` and `v1/gray/list` refuse `configFile` (`10004`, allowed
+`[h5,react,apicloud,mPaaS]`), and `v1/conf/list` and `v1/gray/conf/list` want a `typeId` (`10001`).
+The app's other two resource sources are mainland-China hosts. Tried with and without `localCode`,
+2026-12-14. The bundled copy is what this rule reproduces; the routing logic itself is code, not data.
+
 ### 80. Controls on appliances no command has been confirmed on — off until their owner turns them on; heat sources never
 
 **2026-11-25 (the review of the HACS default-catalog submission, hacs/default#13895).** Only one
@@ -234,13 +286,11 @@ and the digital model on `uws-sea`. The reporter can confirm by signing in throu
 (not the manual-key workaround) and checking a key rotation self-heals. Both calls are the same paths
 that already work on `-sgp`, on the centre whose login the account already completes, so the risk is low.
 
-**Known edge, left alone:** the app has an `isRetainedUser()` override that pins *migrated* India
-users to the India centre regardless of zone. The zone rule cannot see that flag, so a retained user
-whose account reports a non-91 zone would still be routed to Singapore. No such report exists; it
-closes with one, and the manual "I already have the local key" path works for them meanwhile. Such
-an account reads an EMPTY device list with a success code, so a failed key fetch treats an empty
-list as no answer: the re-authentication form says Haier could not be reached, not that the
-appliance belongs to a different account.
+**The second input to the centre, retained accounts, is item 82** (issue #22): the zone is not the
+whole rule — an account whose sign-in reply carries `identify` other than `"1"` is routed to India
+from every region. An account read from the wrong centre still gets an EMPTY device list with a
+success code, so a failed key fetch treats an empty list as no answer: the re-authentication form
+says Haier could not be reached, not that the appliance belongs to a different account.
 
 
 ### 63. Issue #13 — a heat-pump water heater, decoded and commanded through Haier's byte map; three declared controls never exercised

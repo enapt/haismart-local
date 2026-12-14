@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Adicionar um aparelho Haier",
-        "description": "Fazer login é o caminho recomendado: o Home Assistant obtém a chave local, encontra a unidade na sua rede e lê o modelo dela, então não há nada para colar. A partir daí ele fala diretamente com o aparelho — e, depois de configurado, você pode bloquear totalmente o acesso da unidade à internet; veja o README sobre independência total da nuvem.\n\nContas Google/Facebook: crie uma conta Haier separada com e-mail e senha, compartilhe seus aparelhos com ela no aplicativo e faça login com essa conta.",
+        "description": "Fazer login é o caminho recomendado: o Home Assistant obtém a chave local, encontra a unidade na sua rede e lê o modelo dela, então não há nada para colar. A partir daí ele fala diretamente com o aparelho — e, depois de configurado, você pode bloquear totalmente o acesso da unidade à internet; veja o README sobre independência total da nuvem.\n\nContas Google/Facebook/Apple: crie uma conta Haier separada com e-mail e senha, compartilhe seus aparelhos com ela no aplicativo e faça login com essa conta.",
         "menu_options": {
           "account": "Usar a conta Haier já adicionada (nada para digitar)",
           "login": "Entrar com sua conta Haier (recomendado)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Entre na sua conta Haier",
-        "description": "Use a mesma conta que você usa no aplicativo Haier / Haismart. O login acontece uma única vez — depois disso, o Home Assistant conversa apenas com o aparelho na sua rede.\n\nVocê entra com Google ou Facebook? Essas contas não têm senha. Crie uma conta Haier com e-mail e senha, compartilhe o aparelho com ela no aplicativo e depois entre aqui com essa conta.",
+        "description": "Use a mesma conta que você usa no aplicativo Haier / Haismart. O login acontece uma única vez — depois disso, o Home Assistant conversa apenas com o aparelho na sua rede.\n\nVocê entra com Google, Facebook ou Apple? Essas contas não têm senha. Crie uma conta Haier com e-mail e senha, compartilhe o aparelho com ela no aplicativo e depois entre aqui com essa conta.",
         "data": {
           "username": "E-mail ou número de telefone",
           "password": "Senha",
@@ -177,7 +177,7 @@
       "reauth_successful": "A chave local foi atualizada.",
       "all_configured": "Todos os aparelhos desta conta já foram adicionados ao Home Assistant.",
       "unknown": "Erro inesperado — o anúncio do dispositivo não foi compreendido.",
-      "no_devices": "Conectado como {username}, mas esta conta Haier não tem dispositivos. Se você entra no aplicativo com Google ou Facebook, compartilhe primeiro o aparelho com esta conta no aplicativo e tente de novo.",
+      "no_devices": "Conectado como {username}, mas esta conta Haier não tem dispositivos. Se você entra no aplicativo com Google, Facebook ou Apple, compartilhe primeiro o aparelho com esta conta no aplicativo e tente de novo.",
       "already_in_progress": "Este aparelho já está sendo configurado.",
       "account_no_devices": "A conta Haier já configurada aqui não lista mais nenhum dispositivo. Verifique se o aparelho ainda está no aplicativo Haier nesta conta e tente de novo.",
       "local_key_shown": "Nada foi alterado."

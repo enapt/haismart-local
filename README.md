@@ -230,7 +230,7 @@ accepted by the appliance.
   unless you firewall it — see [going fully cloud-independent](#going-fully-cloud-independent).
 - A **DHCP reservation** is optional: if the appliance's address moves, the integration finds the
   unit again by its device ID and follows it.
-- Social logins (Google / Facebook) have no password to sign in with. Create an email/password
+- Social logins (Google / Facebook / Apple) have no password to sign in with. Create an email/password
   Haier account, **share the appliance to it** in the app, and use that here — sharing grants the same
   local access as ownership.
 

@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Lisää Haier-laite",
-        "description": "Sisäänkirjautuminen on suositeltu tapa: Home Assistant hakee paikallisen avaimen, löytää laitteen verkostasi ja lukee sen mallin, joten mitään ei tarvitse liittää. Sen jälkeen se keskustelee suoraan laitteen kanssa — ja kun kaikki on määritetty, voit estää laitteen internetyhteyden kokonaan; katso README täydestä pilviriippumattomuudesta.\n\nGoogle-/Facebook-tilit: luo erillinen Haier-tili sähköpostilla ja salasanalla, jaa laitteesi sille sovelluksessa ja kirjaudu sitten sisään sillä tilillä.",
+        "description": "Sisäänkirjautuminen on suositeltu tapa: Home Assistant hakee paikallisen avaimen, löytää laitteen verkostasi ja lukee sen mallin, joten mitään ei tarvitse liittää. Sen jälkeen se keskustelee suoraan laitteen kanssa — ja kun kaikki on määritetty, voit estää laitteen internetyhteyden kokonaan; katso README täydestä pilviriippumattomuudesta.\n\nGoogle-/Facebook-/Apple-tilit: luo erillinen Haier-tili sähköpostilla ja salasanalla, jaa laitteesi sille sovelluksessa ja kirjaudu sitten sisään sillä tilillä.",
         "menu_options": {
           "account": "Käytä jo lisättyä Haier-tiliä (ei mitään kirjoitettavaa)",
           "login": "Kirjaudu Haier-tililläsi (suositeltu)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Kirjaudu Haier-tilillesi",
-        "description": "Käytä samaa tiliä kuin Haier- / Haismart-sovelluksessa. Kirjautuminen tapahtuu vain kerran – sen jälkeen Home Assistant keskustelee vain verkossasi olevan laitteen kanssa.\n\nKirjaudutko Googlella tai Facebookilla? Niillä tileillä ei ole salasanaa. Luo Haier-tili sähköpostilla ja salasanalla, jaa laite sille sovelluksessa ja kirjaudu sitten täällä sisään sillä tilillä.",
+        "description": "Käytä samaa tiliä kuin Haier- / Haismart-sovelluksessa. Kirjautuminen tapahtuu vain kerran – sen jälkeen Home Assistant keskustelee vain verkossasi olevan laitteen kanssa.\n\nKirjaudutko Googlella, Facebookilla tai Applella? Niillä tileillä ei ole salasanaa. Luo Haier-tili sähköpostilla ja salasanalla, jaa laite sille sovelluksessa ja kirjaudu sitten täällä sisään sillä tilillä.",
         "data": {
           "username": "Sähköposti tai puhelinnumero",
           "password": "Salasana",
@@ -177,7 +177,7 @@
       "reauth_successful": "Paikallinen avain päivitettiin.",
       "all_configured": "Kaikki tämän tilin laitteet on jo lisätty Home Assistantiin.",
       "unknown": "Odottamaton virhe – laitteen ilmoitusta ei ymmärretty.",
-      "no_devices": "Kirjauduttu tunnuksella {username}, mutta tällä Haier-tilillä ei ole laitteita. Jos kirjaudut sovellukseen Googlella tai Facebookilla, jaa laite ensin tälle tilille sovelluksessa ja yritä sitten uudelleen.",
+      "no_devices": "Kirjauduttu tunnuksella {username}, mutta tällä Haier-tilillä ei ole laitteita. Jos kirjaudut sovellukseen Googlella, Facebookilla tai Applella, jaa laite ensin tälle tilille sovelluksessa ja yritä sitten uudelleen.",
       "already_in_progress": "Tämän laitteen määritys on jo käynnissä.",
       "account_no_devices": "Tässä jo määritetty Haier-tili ei enää listaa laitteita. Tarkista, että laite on yhä Haier-sovelluksessa tällä tilillä, ja yritä uudelleen.",
       "local_key_shown": "Mitään ei muutettu."

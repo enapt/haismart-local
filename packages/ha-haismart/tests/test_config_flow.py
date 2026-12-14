@@ -2665,3 +2665,166 @@ async def test_reauth_keeps_unreachable_when_the_device_list_fails_too(
     """No answer is not "the account lacks it": only a list that answers can say that."""
     result = await _reauth_cloud_with_failing_fetch(hass, CloudError("HTTP 503"))
     assert result["errors"] == {"base": "cloud_unreachable"}
+
+
+# --- issue #22: a retained account is held by the India centre whatever its region ---
+
+
+def _fake_haier(identify: str | None, seen: list[str]):
+    """A Haier that keeps this account's appliance in ONE centre: India when the sign-in reply's
+    ``identify`` is not "1", Singapore otherwise. The other centre answers as it really does for an
+    account it does not hold -- a success code and an empty list."""
+    import json
+
+    from haismart_extractor.cloud import Response
+
+    home = "sea" if identify not in (None, "", "1") else "sgp"
+    token_info = {"uhomeAccessToken": "2_AT", "refreshToken": "2_RT", "zoneInfo": "60"}
+    if identify is not None:
+        token_info["identify"] = identify
+
+    async def transport(req):
+        seen.append(req.url)
+        if "/accounts/" in req.url:            # sign-in and refresh answer on either centre
+            body = {"retCode": "00000", "data": {"tokenInfo": token_info}}
+            return Response(200, json.dumps(body))
+        if "/devices/v2/user/devices" in req.url:
+            infos = [{
+                "baseInfo": {"deviceId": "D8E23F000001", "deviceName": "Living room",
+                             "deviceType": "0201203a", "wifiType": "UPLUS", "isOnline": True},
+                "extendedInfo": {"prodNo": "AAC1TRE01", "model": "HSU-19VRA22"},
+            }] if f"uhome-{home}." in req.url else []
+            return Response(200, json.dumps({"retCode": "00000", "data": {"deviceInfos": infos}}))
+        if "/shadow/v1/devdigitalmodels" in req.url and f"uws-{home}." in req.url:
+            return Response(200, json.dumps({"retCode": "00000", "detailInfo": {
+                "D8E23F000001": json.dumps({"attributes": []})}}))
+        return Response(200, json.dumps({"retCode": "00000", "data": None}))
+
+    return transport
+
+
+async def test_a_retained_account_signs_in_and_finds_its_appliance(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    """Issue #22, end to end through the real client: a Malaysian account (zone 60) whose sign-in
+    reply says ``identify: "0"``. Its appliance is listed by the India centre only and its key is
+    on gw-sea only -- exactly what the reporter saw from the Singapore side (an empty list,
+    ``errNo=15``). The flow must list it, fetch the key from gw-sea and remember the flag."""
+    from unittest.mock import AsyncMock, patch
+
+    from haismart_extractor import GatewayError, LocalKey
+
+    from custom_components.haismart.const import CONF_IDENTIFY
+
+    seen: list[str] = []
+    gateways: list[str] = []
+
+    def fake_gateway(creds, device_id, timeout):
+        gateways.append(creds.host)
+        if creds.host != "gw-sea.haieriot.net":
+            raise GatewayError(f"gateway errNo=15 for {device_id}")
+        return LocalKey(key=LOCAL_KEY, version=3)
+
+    with patch("custom_components.haismart.config_flow.async_cloud_transport",
+               return_value=_fake_haier("0", seen)), \
+         patch("custom_components.haismart.config_flow.get_localkey_via_gateway",
+               side_effect=fake_gateway), \
+         patch("custom_components.haismart.config_flow._async_resolve_host",
+               new=AsyncMock(return_value="192.168.1.50")):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "login"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_USERNAME: "me@example.com", CONF_PASSWORD: "pw", CONF_ZONE_INFO: "60"},
+        )
+        assert result.get("step_id") == "pick_device", result
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_DEVICE_ID: "D8E23F000001"}
+        )
+        while result["type"] == FlowResultType.FORM:      # host / confirm, whatever follows
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], {CONF_HOST: "192.168.1.50"}
+            )
+        await hass.async_block_till_done()
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_LOCAL_KEY] == LOCAL_KEY
+    assert result["data"][CONF_IDENTIFY] == "0"
+    assert result["data"][CONF_ZONE_INFO] == "60"
+    assert gateways == ["gw-sea.haieriot.net"]
+    assert not [u for u in seen if "-sgp." in u], seen     # nothing asked of Singapore
+
+
+async def test_an_ordinary_account_keeps_its_regions_centre(hass: HomeAssistant, mock_uss) -> None:
+    """The control: the same flow for an account whose reply says ``identify: "1"`` stays on
+    Singapore and stores the flag it was given."""
+    from unittest.mock import AsyncMock, patch
+
+    from haismart_extractor import LocalKey
+
+    from custom_components.haismart.const import CONF_IDENTIFY
+
+    seen: list[str] = []
+    gateways: list[str] = []
+
+    def fake_gateway(creds, device_id, timeout):
+        gateways.append(creds.host)
+        return LocalKey(key=LOCAL_KEY, version=3)
+
+    with patch("custom_components.haismart.config_flow.async_cloud_transport",
+               return_value=_fake_haier("1", seen)), \
+         patch("custom_components.haismart.config_flow.get_localkey_via_gateway",
+               side_effect=fake_gateway), \
+         patch("custom_components.haismart.config_flow._async_resolve_host",
+               new=AsyncMock(return_value="192.168.1.50")):
+        result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"next_step_id": "login"}
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"],
+            {CONF_USERNAME: "me@example.com", CONF_PASSWORD: "pw", CONF_ZONE_INFO: "60"},
+        )
+        assert result.get("step_id") == "pick_device", result
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_DEVICE_ID: "D8E23F000001"}
+        )
+        while result["type"] == FlowResultType.FORM:
+            result = await hass.config_entries.flow.async_configure(
+                result["flow_id"], {CONF_HOST: "192.168.1.50"}
+            )
+        await hass.async_block_till_done()
+
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_IDENTIFY] == "1"
+    assert gateways == ["gw-sgp.haieriot.net"]
+    assert not [u for u in seen if "-sea." in u and "/accounts/" not in u], seen
+
+
+async def test_fetch_localkey_follows_the_stored_retained_flag(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from haismart_extractor import LocalKey
+
+    from custom_components.haismart import config_flow as cf
+    from custom_components.haismart.const import (
+        CONF_ACCESS_TOKEN,
+        CONF_CLOUD_CLIENT_ID,
+        CONF_IDENTIFY,
+    )
+
+    seen: dict[str, str] = {}
+
+    def fake_get(creds, device_id, timeout):
+        seen["host"] = creds.host
+        return LocalKey(key="a" * 32, version=7)
+
+    monkeypatch.setattr(cf, "get_localkey_via_gateway", fake_get)
+    base = {CONF_CLOUD_CLIENT_ID: "C" * 32, CONF_ACCESS_TOKEN: "AT", CONF_ZONE_INFO: "60"}
+    for stored, host in (({CONF_IDENTIFY: "0"}, "gw-sea.haieriot.net"),
+                         ({CONF_IDENTIFY: "1"}, "gw-sgp.haieriot.net"),
+                         ({}, "gw-sgp.haieriot.net")):
+        await cf._async_fetch_localkey(hass, {**base, **stored}, "D8E23F000001")
+        assert seen["host"] == host, stored

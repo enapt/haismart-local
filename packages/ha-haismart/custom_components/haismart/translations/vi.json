@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Thêm thiết bị Haier",
-        "description": "Đăng nhập là cách được khuyến nghị: Home Assistant lấy khóa cục bộ, tìm máy trong mạng của bạn và đọc model của nó, nên bạn không phải dán gì cả. Từ đó nó giao tiếp trực tiếp với thiết bị — và sau khi cài đặt xong, bạn có thể chặn hoàn toàn máy truy cập internet; xem README về việc hoàn toàn độc lập với đám mây.\n\nTài khoản Google/Facebook: hãy tạo một tài khoản Haier riêng bằng email và mật khẩu, chia sẻ thiết bị của bạn cho tài khoản đó trong ứng dụng, rồi đăng nhập bằng tài khoản ấy.",
+        "description": "Đăng nhập là cách được khuyến nghị: Home Assistant lấy khóa cục bộ, tìm máy trong mạng của bạn và đọc model của nó, nên bạn không phải dán gì cả. Từ đó nó giao tiếp trực tiếp với thiết bị — và sau khi cài đặt xong, bạn có thể chặn hoàn toàn máy truy cập internet; xem README về việc hoàn toàn độc lập với đám mây.\n\nTài khoản Google/Facebook/Apple: hãy tạo một tài khoản Haier riêng bằng email và mật khẩu, chia sẻ thiết bị của bạn cho tài khoản đó trong ứng dụng, rồi đăng nhập bằng tài khoản ấy.",
         "menu_options": {
           "account": "Dùng tài khoản Haier đã thêm (không phải nhập gì)",
           "login": "Đăng nhập bằng tài khoản Haier (khuyến nghị)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Đăng nhập tài khoản Haier của bạn",
-        "description": "Dùng đúng tài khoản bạn dùng trong ứng dụng Haier / Haismart. Việc đăng nhập chỉ diễn ra một lần — sau đó Home Assistant chỉ giao tiếp với thiết bị trong mạng của bạn.\n\nBạn đang đăng nhập bằng Google hoặc Facebook? Những tài khoản đó không có mật khẩu. Hãy tạo một tài khoản Haier bằng email và mật khẩu, chia sẻ thiết bị sang tài khoản đó trong ứng dụng, rồi đăng nhập bằng tài khoản đó tại đây.",
+        "description": "Dùng đúng tài khoản bạn dùng trong ứng dụng Haier / Haismart. Việc đăng nhập chỉ diễn ra một lần — sau đó Home Assistant chỉ giao tiếp với thiết bị trong mạng của bạn.\n\nBạn đang đăng nhập bằng Google, Facebook hoặc Apple? Những tài khoản đó không có mật khẩu. Hãy tạo một tài khoản Haier bằng email và mật khẩu, chia sẻ thiết bị sang tài khoản đó trong ứng dụng, rồi đăng nhập bằng tài khoản đó tại đây.",
         "data": {
           "username": "Email hoặc số điện thoại",
           "password": "Mật khẩu",
@@ -177,7 +177,7 @@
       "reauth_successful": "Khóa cục bộ đã được cập nhật.",
       "all_configured": "Tất cả thiết bị của tài khoản này đã được thêm vào Home Assistant.",
       "unknown": "Lỗi ngoài dự kiến — không hiểu được thông báo tự giới thiệu của thiết bị.",
-      "no_devices": "Đã đăng nhập với tên {username}, nhưng tài khoản Haier này không có thiết bị nào. Nếu bạn đăng nhập ứng dụng bằng Google hoặc Facebook, hãy chia sẻ thiết bị sang tài khoản này trong ứng dụng trước, rồi thử lại.",
+      "no_devices": "Đã đăng nhập với tên {username}, nhưng tài khoản Haier này không có thiết bị nào. Nếu bạn đăng nhập ứng dụng bằng Google, Facebook hoặc Apple, hãy chia sẻ thiết bị sang tài khoản này trong ứng dụng trước, rồi thử lại.",
       "already_in_progress": "Thiết bị này đang trong quá trình thiết lập.",
       "account_no_devices": "Tài khoản Haier đã thiết lập ở đây không còn liệt kê thiết bị nào. Hãy kiểm tra máy thiết bị vẫn nằm trong ứng dụng Haier với tài khoản này, rồi thử lại.",
       "local_key_shown": "Không có gì thay đổi."

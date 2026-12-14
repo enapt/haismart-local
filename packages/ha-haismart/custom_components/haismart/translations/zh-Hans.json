@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "添加海尔设备",
-        "description": "登录是推荐的方式：Home Assistant 会获取本地密钥、在您的网络中找到设备并读取其型号，因此无需粘贴任何内容。此后它将直接与设备通信——设置完成后，您可以彻底阻断该设备的互联网访问；请参阅 README 中关于完全脱离云端的说明。\n\nGoogle/Facebook 账号：请另建一个使用邮箱和密码的海尔账号，在 App 中把您的设备共享给它，然后用该账号登录。",
+        "description": "登录是推荐的方式：Home Assistant 会获取本地密钥、在您的网络中找到设备并读取其型号，因此无需粘贴任何内容。此后它将直接与设备通信——设置完成后，您可以彻底阻断该设备的互联网访问；请参阅 README 中关于完全脱离云端的说明。\n\nGoogle/Facebook/Apple 账号：请另建一个使用邮箱和密码的海尔账号，在 App 中把您的设备共享给它，然后用该账号登录。",
         "menu_options": {
           "account": "使用已添加的 Haier 账户（无需输入任何内容）",
           "login": "使用您的海尔账号登录（推荐）",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "登录你的海尔账号",
-        "description": "使用与海尔 / Haismart App 相同的账号。登录只需一次——之后 Home Assistant 只与你网络内的设备通信。\n\n用 Google 或 Facebook 登录的？这类账号没有密码。请用邮箱和密码创建一个海尔账号，在 App 中把设备共享给它，然后在这里用该账号登录。",
+        "description": "使用与海尔 / Haismart App 相同的账号。登录只需一次——之后 Home Assistant 只与你网络内的设备通信。\n\n用 Google、Facebook 或 Apple 登录的？这类账号没有密码。请用邮箱和密码创建一个海尔账号，在 App 中把设备共享给它，然后在这里用该账号登录。",
         "data": {
           "username": "邮箱或手机号",
           "password": "密码",
@@ -177,7 +177,7 @@
       "reauth_successful": "本地密钥已更新。",
       "all_configured": "此账号下的所有设备均已添加到 Home Assistant。",
       "unknown": "意外错误——无法理解设备的通告信息。",
-      "no_devices": "已以 {username} 登录，但此海尔账号下没有设备。如果你在 App 中使用 Google 或 Facebook 登录，请先在 App 中把设备共享到此账号，然后重试。",
+      "no_devices": "已以 {username} 登录，但此海尔账号下没有设备。如果你在 App 中使用 Google、Facebook 或 Apple 登录，请先在 App 中把设备共享到此账号，然后重试。",
       "already_in_progress": "这台设备已在配置流程中。",
       "account_no_devices": "此处已设置的 Haier 账户不再列出任何设备。请检查该设备是否仍在此账户下的 Haier 应用中，然后重试。",
       "local_key_shown": "未做任何更改。"

@@ -23,7 +23,7 @@ label — see [`docs/appliances.md`](../../docs/appliances.md).
   costs no password and no key).
   - *Login* (**email/phone + password + region**): signs in with your Haismart account directly —
     `HaierCloud.login`, the SE-Asia H5 login (hybrid AES+RSA, `zoneInfo`=region code). This is the "just
-    sign in like the app" path. **Google/Facebook accounts** have no password: create a throwaway
+    sign in like the app" path. **Google/Facebook/Apple accounts** have no password: create a throwaway
     email/password account, **share your AC(s) to it** in the app, and sign in with that account.
   - After sign-in the flow **lists your devices to pick from**, and for the picked AC it **fetches the
     `localKey` from the cloud gateway** (all CONNECT creds derived) — no key to paste — and **resolves the

@@ -138,7 +138,7 @@ kuncinya secara otomatis, dan menemukannya di jaringan Anda.
 > sekarang.
 > Jika salah, server Haier melaporkan "akun tidak terdaftar", yang terlihat seperti kata sandi salah.
 
-**Masuk dengan Google atau Facebook?** Akun tersebut tidak punya kata sandi. Buat akun Haier dengan
+**Masuk dengan Google, Facebook atau Apple?** Akun tersebut tidak punya kata sandi. Buat akun Haier dengan
 email dan kata sandi, **bagikan perangkat ke akun itu** di aplikasi, lalu gunakan akun tersebut di
 sini.
 

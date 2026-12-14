@@ -19,7 +19,7 @@ real use/testing.
 - **Home Assistant** running, **on the same LAN as the ACs** (they answer on TCP `:56800`). Runtime is local;
   the cloud is touched only at setup and on key rotation.
 - **A Haismart account.** Easiest is an **email/phone + password** account. If you sign in with **Google/
-  Facebook** (no password), create a throwaway email/password Haier account, **share your AC(s) to it** in
+  Facebook/Apple** (no password), create a throwaway email/password Haier account, **share your AC(s) to it** in
   the app, and log in with that account — sharing grants the same local access as ownership.
 - `cryptography` and `httpx` are already shipped with HA — nothing else to install.
 
@@ -97,7 +97,7 @@ Add Integration if it does not appear). Pick one path:
   choose it **fetches the localKey from the cloud automatically** — you never paste a key — and **finds the
   AC's IP via DHCP** (the deviceId is the AC's MAC). You only enter the IP if HA hasn't seen the AC on the
   network yet (then find it in your router's client list).
-  **Google/Facebook owners** (no password): create a throwaway email/password Haier account, **share your
+  **Google/Facebook/Apple owners** (no password): create a throwaway email/password Haier account, **share your
   AC(s) to it** in the app, and log in with that account here.
 - **Offline ("I already have this unit's local key"):** Home Assistant scans the network for Haier
   appliances and asks each to identify itself, so the address and device ID are not typed — you pick

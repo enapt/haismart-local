@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Añadir un aparato Haier",
-        "description": "Iniciar sesión es la vía recomendada: Home Assistant obtiene la clave local, encuentra la unidad en su red y lee su modelo, así que no hay nada que pegar. A partir de ahí se comunica directamente con el aparato y, una vez configurado, puede bloquear por completo el acceso a Internet de la unidad; consulte el README sobre independencia total de la nube.\n\nCuentas de Google/Facebook: cree una cuenta Haier aparte con correo y contraseña, comparta sus aparatos con ella en la aplicación y luego inicie sesión con esa cuenta.",
+        "description": "Iniciar sesión es la vía recomendada: Home Assistant obtiene la clave local, encuentra la unidad en su red y lee su modelo, así que no hay nada que pegar. A partir de ahí se comunica directamente con el aparato y, una vez configurado, puede bloquear por completo el acceso a Internet de la unidad; consulte el README sobre independencia total de la nube.\n\nCuentas de Google/Facebook/Apple: cree una cuenta Haier aparte con correo y contraseña, comparta sus aparatos con ella en la aplicación y luego inicie sesión con esa cuenta.",
         "menu_options": {
           "account": "Usar la cuenta Haier ya añadida (no hay nada que escribir)",
           "login": "Iniciar sesión con su cuenta Haier (recomendado)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Inicia sesión en tu cuenta Haier",
-        "description": "Usa la misma cuenta que usas en la aplicación Haier / Haismart. El inicio de sesión ocurre una sola vez: a partir de ahí, Home Assistant solo habla con el aparato de tu red.\n\n¿Inicias sesión con Google o Facebook? Esas cuentas no tienen contraseña. Crea una cuenta Haier con correo y contraseña, comparte el equipo con ella en la aplicación y luego inicia sesión aquí con esa cuenta.",
+        "description": "Usa la misma cuenta que usas en la aplicación Haier / Haismart. El inicio de sesión ocurre una sola vez: a partir de ahí, Home Assistant solo habla con el aparato de tu red.\n\n¿Inicias sesión con Google, Facebook o Apple? Esas cuentas no tienen contraseña. Crea una cuenta Haier con correo y contraseña, comparte el equipo con ella en la aplicación y luego inicia sesión aquí con esa cuenta.",
         "data": {
           "username": "Correo electrónico o número de teléfono",
           "password": "Contraseña",
@@ -177,7 +177,7 @@
       "reauth_successful": "La clave local se ha actualizado.",
       "all_configured": "Todos los equipos de esta cuenta ya están añadidos a Home Assistant.",
       "unknown": "Error inesperado: no se ha entendido el anuncio del dispositivo.",
-      "no_devices": "Se ha iniciado sesión como {username}, pero esta cuenta Haier no tiene dispositivos. Si accedes a la aplicación con Google o Facebook, comparte primero el aparato con esta cuenta en la aplicación y vuelve a intentarlo.",
+      "no_devices": "Se ha iniciado sesión como {username}, pero esta cuenta Haier no tiene dispositivos. Si accedes a la aplicación con Google, Facebook o Apple, comparte primero el aparato con esta cuenta en la aplicación y vuelve a intentarlo.",
       "already_in_progress": "Este aparato ya se está configurando.",
       "account_no_devices": "La cuenta Haier ya configurada aquí ya no muestra ningún dispositivo. Comprueba que el aparato sigue en la app de Haier con esta cuenta y vuelve a intentarlo.",
       "local_key_shown": "No se ha cambiado nada."

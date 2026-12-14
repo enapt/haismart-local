@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Haier cihaz ekle",
-        "description": "Oturum açmak önerilen yoldur: Home Assistant yerel anahtarı alır, cihazı ağınızda bulur ve modelini okur; yani yapıştırmanız gereken hiçbir şey yoktur. Bundan sonra doğrudan cihazla konuşur — kurulum tamamlandığında ise cihazın internet erişimini tamamen engelleyebilirsiniz; tam bulut bağımsızlığı için README dosyasına bakın.\n\nGoogle/Facebook hesapları: e-posta ve parolayla ayrı bir Haier hesabı oluşturun, uygulamada cihazlarınızı bu hesapla paylaşın ve ardından o hesapla oturum açın.",
+        "description": "Oturum açmak önerilen yoldur: Home Assistant yerel anahtarı alır, cihazı ağınızda bulur ve modelini okur; yani yapıştırmanız gereken hiçbir şey yoktur. Bundan sonra doğrudan cihazla konuşur — kurulum tamamlandığında ise cihazın internet erişimini tamamen engelleyebilirsiniz; tam bulut bağımsızlığı için README dosyasına bakın.\n\nGoogle/Facebook/Apple hesapları: e-posta ve parolayla ayrı bir Haier hesabı oluşturun, uygulamada cihazlarınızı bu hesapla paylaşın ve ardından o hesapla oturum açın.",
         "menu_options": {
           "account": "Zaten eklenmiş Haier hesabını kullan (yazılacak bir şey yok)",
           "login": "Haier hesabınızla oturum açın (önerilir)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Haier hesabınızda oturum açın",
-        "description": "Haier / Haismart uygulamasında kullandığınız hesabın aynısını kullanın. Oturum açma yalnızca bir kez gerçekleşir; bundan sonra Home Assistant sadece ağınızdaki cihazla konuşur.\n\nGoogle veya Facebook ile mi giriş yapıyorsunuz? O hesapların parolası yoktur. E-posta ve parolayla bir Haier hesabı oluşturun, uygulamada cihazı bu hesapla paylaşın, sonra burada o hesapla oturum açın.",
+        "description": "Haier / Haismart uygulamasında kullandığınız hesabın aynısını kullanın. Oturum açma yalnızca bir kez gerçekleşir; bundan sonra Home Assistant sadece ağınızdaki cihazla konuşur.\n\nGoogle, Facebook veya Apple ile mi giriş yapıyorsunuz? O hesapların parolası yoktur. E-posta ve parolayla bir Haier hesabı oluşturun, uygulamada cihazı bu hesapla paylaşın, sonra burada o hesapla oturum açın.",
         "data": {
           "username": "E-posta veya telefon numarası",
           "password": "Parola",
@@ -177,7 +177,7 @@
       "reauth_successful": "Yerel anahtar güncellendi.",
       "all_configured": "Bu hesaptaki tüm cihazlar Home Assistant'a zaten eklenmiş.",
       "unknown": "Beklenmeyen hata — cihazın duyurusu anlaşılamadı.",
-      "no_devices": "{username} olarak oturum açıldı, ancak bu Haier hesabında hiç cihaz yok. Uygulamaya Google veya Facebook ile giriyorsanız, önce uygulamada cihazı bu hesapla paylaşın, sonra yeniden deneyin.",
+      "no_devices": "{username} olarak oturum açıldı, ancak bu Haier hesabında hiç cihaz yok. Uygulamaya Google, Facebook veya Apple ile giriyorsanız, önce uygulamada cihazı bu hesapla paylaşın, sonra yeniden deneyin.",
       "already_in_progress": "Bu cihaz zaten kuruluyor.",
       "account_no_devices": "Burada zaten kurulu olan Haier hesabı artık hiçbir cihaz listelemiyor. Cihazın Haier uygulamasında hâlâ bu hesapta olduğunu kontrol edip tekrar deneyin.",
       "local_key_shown": "Hiçbir şey değiştirilmedi."

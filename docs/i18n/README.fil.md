@@ -146,7 +146,7 @@ network.
 > appliance, at hindi kinakailangang kung saan kayo nakatira ngayon. Kapag mali ito, iniuulat ng
 > server ng Haier na "account not registered", na parang maling password ang dating.
 
-**Nag-sign in ba kayo gamit ang Google o Facebook?** Walang password ang mga account na iyon. Gumawa
+**Nag-sign in ba kayo gamit ang Google, Facebook o Apple?** Walang password ang mga account na iyon. Gumawa
 ng Haier account gamit ang email at password, **i-share ang appliance sa account na iyon** sa app,
 at saka gamitin ang account na iyon dito.
 

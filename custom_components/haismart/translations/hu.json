@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Haier készülék hozzáadása",
-        "description": "A bejelentkezés az ajánlott út: a Home Assistant lekéri a helyi kulcsot, megtalálja a készüléket a hálózatán és beolvassa a modelljét, így nincs mit beilleszteni. Ezután közvetlenül a készülékkel kommunikál — a beállítás után pedig teljesen letilthatja a készülék internet-hozzáférését; lásd a README teljes felhőfüggetlenségről szóló részét.\n\nGoogle-/Facebook-fiókok: hozzon létre egy külön Haier-fiókot e-mail-címmel és jelszóval, ossza meg vele a készülékeit az alkalmazásban, majd jelentkezzen be azzal a fiókkal.",
+        "description": "A bejelentkezés az ajánlott út: a Home Assistant lekéri a helyi kulcsot, megtalálja a készüléket a hálózatán és beolvassa a modelljét, így nincs mit beilleszteni. Ezután közvetlenül a készülékkel kommunikál — a beállítás után pedig teljesen letilthatja a készülék internet-hozzáférését; lásd a README teljes felhőfüggetlenségről szóló részét.\n\nGoogle-/Facebook-/Apple-fiókok: hozzon létre egy külön Haier-fiókot e-mail-címmel és jelszóval, ossza meg vele a készülékeit az alkalmazásban, majd jelentkezzen be azzal a fiókkal.",
         "menu_options": {
           "account": "A már hozzáadott Haier-fiók használata (nincs mit beírni)",
           "login": "Bejelentkezés Haier-fiókkal (ajánlott)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Jelentkezz be a Haier-fiókodba",
-        "description": "Használd ugyanazt a fiókot, amelyet a Haier / Haismart alkalmazásban. A bejelentkezés csak egyszer történik meg – utána a Home Assistant kizárólag a hálózatodon lévő készülékkel kommunikál.\n\nGoogle- vagy Facebook-fiókkal jelentkezel be? Azoknak nincs jelszavuk. Hozz létre egy Haier-fiókot e-mail-címmel és jelszóval, oszd meg vele a készüléket az alkalmazásban, majd itt azzal jelentkezz be.",
+        "description": "Használd ugyanazt a fiókot, amelyet a Haier / Haismart alkalmazásban. A bejelentkezés csak egyszer történik meg – utána a Home Assistant kizárólag a hálózatodon lévő készülékkel kommunikál.\n\nGoogle-, Facebook- vagy Apple-fiókkal jelentkezel be? Azoknak nincs jelszavuk. Hozz létre egy Haier-fiókot e-mail-címmel és jelszóval, oszd meg vele a készüléket az alkalmazásban, majd itt azzal jelentkezz be.",
         "data": {
           "username": "E-mail-cím vagy telefonszám",
           "password": "Jelszó",
@@ -177,7 +177,7 @@
       "reauth_successful": "A helyi kulcs frissítve lett.",
       "all_configured": "Ennek a fióknak az összes készüléke már hozzá van adva a Home Assistanthoz.",
       "unknown": "Váratlan hiba – az eszköz bejelentkezési üzenete értelmezhetetlen volt.",
-      "no_devices": "Bejelentkezve mint {username}, de ehhez a Haier-fiókhoz nem tartozik eszköz. Ha az alkalmazásba Google- vagy Facebook-fiókkal lépsz be, előbb oszd meg a készüléket ezzel a fiókkal az alkalmazásban, majd próbáld újra.",
+      "no_devices": "Bejelentkezve mint {username}, de ehhez a Haier-fiókhoz nem tartozik eszköz. Ha az alkalmazásba Google-, Facebook- vagy Apple-fiókkal lépsz be, előbb oszd meg a készüléket ezzel a fiókkal az alkalmazásban, majd próbáld újra.",
       "already_in_progress": "Ennek a készüléknek a beállítása már folyamatban van.",
       "account_no_devices": "Az itt már beállított Haier-fiók már nem sorol fel eszközöket. Ellenőrizze, hogy a készülék még mindig ebben a fiókban szerepel-e a Haier alkalmazásban, majd próbálja újra.",
       "local_key_shown": "Semmi sem változott."

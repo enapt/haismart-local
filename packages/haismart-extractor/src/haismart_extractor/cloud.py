@@ -117,6 +117,12 @@ class AppCredentials:
     app_version: str = "5.5.0"
 
 
+def _identify_of(token_info: Mapping[str, Any]) -> str:
+    """The ``identify`` flag of a sign-in or refresh reply, as a string; "" when absent."""
+    value = token_info.get("identify")
+    return "" if value is None else str(value).strip()
+
+
 @dataclass(frozen=True)
 class RefreshResult:
     """Result of the account refreshToken exchange.
@@ -129,6 +135,8 @@ class RefreshResult:
     expires_in: int = 0
     uhome_user_id: str = ""
     scope: str = ""
+    # The account's data-centre flag, as on login (see Domains.for_account); "" when not sent.
+    identify: str = ""
     raw: dict = field(default_factory=dict)
 
     @classmethod
@@ -146,6 +154,7 @@ class RefreshResult:
             expires_in=int(d.get("expiresIn") or 0),
             uhome_user_id=str(d.get("uhomeUserId") or d.get("uHomeUserId") or ""),
             scope=d.get("scope", ""),
+            identify=_identify_of(d),
             raw=d,
         )
 
@@ -188,6 +197,9 @@ class LoginResult:
     client_id: str
     uhome_user_id: str = ""
     expires_in: int = 0
+    # The account's data-centre flag (``tokenInfo.identify``): "1" for an ordinary account, any
+    # other value for a retained one the India centre holds; "" when the reply carries none.
+    identify: str = ""
     raw: dict = field(default_factory=dict)
 
     @classmethod
@@ -206,6 +218,7 @@ class LoginResult:
             client_id=client_id,
             uhome_user_id=str(d.get("uhomeUserId") or d.get("uhome_user_id") or ""),
             expires_in=int(d.get("expiresIn") or d.get("expires_in") or 0),
+            identify=_identify_of(d),
             raw=d,
         )
 
@@ -242,6 +255,11 @@ SEA_APP_CREDENTIALS = AppCredentials(
 )
 
 
+# The ``identify`` an ordinary account's sign-in and refresh replies carry (measured on a zone-66
+# account whose appliances are on the Singapore centre). Any other value is a retained account.
+IDENTIFY_ORDINARY = "1"
+
+
 @dataclass(frozen=True)
 class Domains:
     """The cloud hosts for one Haier SE-Asia data centre.
@@ -257,6 +275,12 @@ class Domains:
     hosts — ``uhome`` (device list, token refresh, ``/uplussea/...`` paths reached with the
     device-center header envelope, NOT OAuth Bearer) and ``uws`` (digital-model ``/shadow/``) — and
     the localKey ``gateway`` differ between them. ``uhome`` defaults to the Singapore host.
+
+    The zone is not the only input. The sign-in reply (and every token refresh) carries the
+    account's ``identify``; the app treats any value but ``"1"`` as a *retained* account and sends
+    every device-centre host — Singapore's and India's alike — to India, whatever the zone
+    (``MultiDataCenterManager.isRetainedUser`` / ``changeHost`` / ``getCurrentDataCenterForUSdk``,
+    and the directory's ``indiaApi4RetainedUsers`` list). :meth:`for_account` applies both inputs.
     """
 
     account: str = "account-api.haier.net"
@@ -274,7 +298,20 @@ class Domains:
         does. The centre is a property of the region, not something to discover by trying both: an
         account with no devices in its own centre is simply an empty account.
         """
-        if str(zone_info or "").strip().lstrip("+") == "91":
+        return cls.for_account(zone_info, None)
+
+    @classmethod
+    def for_account(cls, zone_info: str | None, identify: str | int | None) -> Domains:
+        """The hosts for an account, from its zone AND the ``identify`` its sign-in reply carries.
+
+        India when the zone is ``"91"`` or when ``identify`` is anything but ``"1"`` — a retained
+        account, which the app routes to India from every region; otherwise Singapore. An absent or
+        empty ``identify`` says nothing, and the zone decides: that is every account stored before
+        the flag was read, and they were found where the zone put them.
+        """
+        flag = "" if identify is None else str(identify).strip()
+        retained = bool(flag) and flag != IDENTIFY_ORDINARY
+        if retained or str(zone_info or "").strip().lstrip("+") == "91":
             return cls(
                 uhome="uhome-sea.haieriot.net",
                 uws="uws-sea.haieriot.net",
@@ -861,7 +898,7 @@ class HaierCloud:
 
     Get a token via **email/password** with :meth:`login` (reproduces the account SDK's
     `/uam/v1/security/login`), or supply a `refreshToken` you already hold and mint an access token with
-    :meth:`refresh_token`. Social logins (Google/Facebook) have no password to sign in with — those owners
+    :meth:`refresh_token`. Social logins (Google/Facebook/Apple) have no password to sign in with — those owners
     share their AC to a throwaway email/password account and log in with that.
 
     ⚠️ **`credentials.client_id` MUST be a per-install uSDK CLIENTID, not the app-level clientId.**
@@ -878,6 +915,7 @@ class HaierCloud:
         access_token: str,
         *,
         zone_info: str = "0",
+        identify: str | None = None,
         domains: Domains | None = None,
         transport: Transport | None = None,
     ) -> None:
@@ -886,13 +924,30 @@ class HaierCloud:
         # `zoneInfo` is the account's region code; REQUIRED for the account/refreshToken call
         # (its absence gives retCode 30003 "Authorization exception").
         self.zone_info = zone_info
-        # The data centre follows the account's region unless a caller pins one explicitly: a client
-        # built with only a zone (every HA + CLI call site) routes its device list, token refresh,
-        # digital model and localKey gateway to the centre that holds the account (India for zone 91,
-        # Singapore otherwise). An India account used to sign in on uhome-sea and then query the
-        # (empty) Singapore device list — login succeeded, "no devices".
-        self.domains = domains if domains is not None else Domains.for_zone(zone_info)
+        # The data centre follows the account unless a caller pins one explicitly: the device list,
+        # token refresh, digital model and localKey gateway go to the centre that holds it -- India
+        # for zone 91 and for a retained account, Singapore otherwise (Domains.for_account). Asked
+        # of the other centre, an account's device list is empty with a success code and its keys
+        # answer errNo=15, so a wrong choice reads as "signed in, but no devices".
+        # The second input is the account's ``identify``, given by a caller that stored it and
+        # re-read from every sign-in and refresh reply. It is also sent as a header, as the app
+        # sends it on every request once signed in.
+        self.identify = "" if identify is None else str(identify).strip()
+        self._domains_pinned = domains is not None
+        self.domains = domains if domains is not None else Domains.for_account(zone_info, self.identify)
         self._transport = transport or _httpx_transport
+
+    def _adopt_identify(self, identify: str) -> None:
+        """Follow the ``identify`` a sign-in or refresh reply carried; ignore a reply without one.
+
+        The app does the same: it re-reads the flag on every refresh and restarts its SDK when the
+        flag changes, so a retained account is routed to India from the reply that says so on.
+        """
+        if not identify:
+            return
+        self.identify = identify
+        if not self._domains_pinned:
+            self.domains = Domains.for_account(self.zone_info, identify)
 
     # -- request pipeline (device-center signed) --
     def _headers(self, path: str, body: str, timestamp: str) -> dict[str, str]:
@@ -912,6 +967,8 @@ class HaierCloud:
             "timezone": "8",
             "zoneInfo": self.zone_info,
             "Content-Type": "application/json;charset=UTF-8",
+            # the app's own request header, once the account's flag is known
+            **({"identify": self.identify} if self.identify else {}),
         }
 
     async def post(self, host: str, path: str, payload: dict) -> dict:
@@ -1212,7 +1269,7 @@ class HaierCloud:
         there is no "token not created by this terminal" (retCode 21016) problem; reuse ``result.client_id``
         for every later device-center call and to derive the gateway clientId.
 
-        Only credential logins are reproducible; social logins (Google/Facebook) have no password — those
+        Only credential logins are reproducible; social logins (Google/Facebook/Apple) have no password — those
         owners share their AC to a throwaway email/password account and log in with that. Common non-success
         ``retCode``\\ s: ``30032`` account not registered / bad credentials, ``10001`` missing field. The login
         host is ``Domains.login`` (override via ``domains=``).
@@ -1235,6 +1292,9 @@ class HaierCloud:
         if not (result.refresh_token or result.access_token):
             raise CloudError(f"login returned no tokens: {_describe_reply(resp)}")
         client.access_token = result.access_token
+        # A retained account (identify != "1") is held by the India centre whatever its zone: the
+        # device list, digital model, refresh and key gateway that follow must all go there.
+        client._adopt_identify(result.identify)
         return client, result
 
     async def refresh_token(self, refresh_token: str) -> RefreshResult:
@@ -1262,6 +1322,7 @@ class HaierCloud:
                 f"refreshToken succeeded but returned no access token: {_describe_reply(resp)}"
             )
         self.access_token = result.access_token
+        self._adopt_identify(result.identify)
         return result
 
 

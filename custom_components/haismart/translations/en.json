@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Add a Haier appliance",
-        "description": "Signing in is the recommended route: Home Assistant fetches the local key, finds the unit on your network and reads its model, so there is nothing to paste. It talks to the appliance directly from then on — and once it is set up you can block the unit from the internet entirely; see the README on going fully cloud-independent.\n\nGoogle/Facebook accounts: create a throwaway email/password Haier account, share your appliance(s) to it in the app, then sign in with that account.",
+        "description": "Signing in is the recommended route: Home Assistant fetches the local key, finds the unit on your network and reads its model, so there is nothing to paste. It talks to the appliance directly from then on — and once it is set up you can block the unit from the internet entirely; see the README on going fully cloud-independent.\n\nGoogle/Facebook/Apple accounts: create a throwaway email/password Haier account, share your appliance(s) to it in the app, then sign in with that account.",
         "menu_options": {
           "account": "Use the Haier account already added (nothing to type)",
           "login": "Sign in with your Haier account (recommended)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Sign in to your Haier account",
-        "description": "Use the same account you use in the Haier / Haismart app. Sign-in happens once — after this, Home Assistant talks only to the appliance on your network.\n\nSigning in with Google or Facebook? Those accounts have no password. Create a Haier account with an email and password, share the appliance to it in the app, then sign in with that one here.",
+        "description": "Use the same account you use in the Haier / Haismart app. Sign-in happens once — after this, Home Assistant talks only to the appliance on your network.\n\nSigning in with Google, Facebook or Apple? Those accounts have no password. Create a Haier account with an email and password, share the appliance to it in the app, then sign in with that one here.",
         "data": {
           "username": "Email or phone number",
           "password": "Password",
@@ -177,7 +177,7 @@
       "reauth_successful": "The local key was updated.",
       "all_configured": "All of this account's appliances are already added to Home Assistant.",
       "unknown": "Unexpected error — the device announcement wasn't understood.",
-      "no_devices": "Signed in as {username}, but this Haier account has no devices. If you sign in to the app with Google or Facebook, share the appliance to this account in the app first, then try again.",
+      "no_devices": "Signed in as {username}, but this Haier account has no devices. If you sign in to the app with Google, Facebook or Apple, share the appliance to this account in the app first, then try again.",
       "already_in_progress": "This appliance is already being set up.",
       "account_no_devices": "The Haier account already set up here no longer lists any devices. Check the appliance is still in the Haier app under this account, then try again.",
       "local_key_shown": "Nothing was changed."

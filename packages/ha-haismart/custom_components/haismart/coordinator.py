@@ -154,6 +154,7 @@ from .const import (
     CONF_DIGITAL_MODEL,
     CONF_GATEWAY_USERNAME,
     CONF_HOST,
+    CONF_IDENTIFY,
     CONF_LAUNDRY_CONTROLS,
     CONF_LOCAL_KEY,
     CONF_LOCALKEY_VERSION,
@@ -3946,6 +3947,7 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 replace(SEA_APP_CREDENTIALS, client_id=usdk_client_id),
                 data.get(CONF_ACCESS_TOKEN) or "",
                 zone_info=data.get(CONF_ZONE_INFO, "0"),
+                identify=data.get(CONF_IDENTIFY),
                 transport=async_cloud_transport(self.hass),
             )
             async with asyncio.timeout(_SHADOW_REFRESH_TIMEOUT):
@@ -3992,6 +3994,7 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 replace(SEA_APP_CREDENTIALS, client_id=usdk_client_id),
                 data.get(CONF_ACCESS_TOKEN) or "",
                 zone_info=data.get(CONF_ZONE_INFO, "0"),
+                identify=data.get(CONF_IDENTIFY),
                 transport=async_cloud_transport(self.hass),
             )
             cloud.access_token = (
@@ -4057,6 +4060,7 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 replace(SEA_APP_CREDENTIALS, client_id=usdk_client_id),
                 data.get(CONF_ACCESS_TOKEN) or "",
                 zone_info=data.get(CONF_ZONE_INFO, "0"),
+                identify=data.get(CONF_IDENTIFY),
                 transport=async_cloud_transport(self.hass),
             )
             cloud.access_token = (
@@ -4107,6 +4111,11 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         access_token = data.get(CONF_ACCESS_TOKEN)
         refresh_token = data.get(CONF_REFRESH_TOKEN)
         refresh_unreachable = False
+        # The key lives in the account's own data centre: gw-sea for India (zone 91) and for a
+        # retained account (identify not "1", issue #22), gw-sgp otherwise. A refresh reply that
+        # reports the flag is followed -- and kept below -- as the app follows it.
+        identify = data.get(CONF_IDENTIFY)
+        gateway_host = Domains.for_account(data.get(CONF_ZONE_INFO, "0"), identify).gateway
         if refresh_token:
             # mint a fresh accessToken from the durable refreshToken (accessTokens expire ~daily)
             try:
@@ -4114,10 +4123,14 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     replace(SEA_APP_CREDENTIALS, client_id=usdk_client_id),
                     access_token or "",
                     zone_info=data.get(CONF_ZONE_INFO, "0"),
+                    identify=identify,
                     # HA's shared httpx client: building one here would block the loop (CA bundle)
                     transport=async_cloud_transport(self.hass),
                 )
-                access_token = (await cloud.refresh_token(refresh_token)).access_token
+                refreshed = await cloud.refresh_token(refresh_token)
+                access_token = refreshed.access_token
+                identify = getattr(refreshed, "identify", "") or identify
+                gateway_host = Domains.for_account(data.get(CONF_ZONE_INFO, "0"), identify).gateway
             except (CloudError, OSError, RuntimeError) as err:
                 _LOGGER.warning("token refresh failed (%s); trying the stored access token", err)
                 # Carried through the gateway attempt below: the stored token it falls back on is
@@ -4133,8 +4146,7 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             usdk_client_id=usdk_client_id,
             access_token=access_token,
             username_body=username_body,
-            # rotate against the account's own data centre — gw-sea for India (zone 91), gw-sgp else
-            host=Domains.for_zone(data.get(CONF_ZONE_INFO, "0")).gateway,
+            host=gateway_host,
         )
         try:
             local_key = await self.hass.async_add_executor_job(
@@ -4160,6 +4172,8 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
         if access_token and access_token != data.get(CONF_ACCESS_TOKEN):
             updates[CONF_ACCESS_TOKEN] = access_token
+        if identify and identify != data.get(CONF_IDENTIFY):
+            updates[CONF_IDENTIFY] = identify
         self.hass.config_entries.async_update_entry(
             self.config_entry, data={**data, **updates}
         )

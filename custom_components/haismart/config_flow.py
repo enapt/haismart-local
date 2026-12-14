@@ -10,9 +10,9 @@ user immediately learns if the AC is reachable (handshake) and whether the key d
 MD5). The AC's localKey *version* (HELLO_RESP) is stored so the coordinator can detect key rotation
 and trigger the `reauth` step here.
 
-Google/Facebook accounts have no password to sign in with: create a throwaway email/password Haier
-account, **share your AC(s) to it** in the app, and log in with that account (sharing grants the
-same local access as ownership).
+Google/Facebook/Apple accounts have no password to sign in with: create a throwaway email/password
+Haier account, **share your AC(s) to it** in the app, and log in with that account (sharing grants
+the same local access as ownership).
 
 Discovery: these units do **NOT** announce `_cae._udp` mDNS, so HA finds them by **DHCP** (deviceId
 IS the MAC): a `dhcp` matcher over Haier's appliance OUIs + `async_step_dhcp` surface each AC
@@ -110,6 +110,7 @@ from .const import (
     CONF_DEVICE_TYPE,
     CONF_DIGITAL_MODEL,
     CONF_HOST,
+    CONF_IDENTIFY,
     CONF_LAUNDRY_CONTROLS,
     CONF_LOCAL_KEY,
     CONF_LOCALKEY_VERSION,
@@ -150,8 +151,8 @@ async def _async_login_cloud(
     client + creds to store. ``zone_info`` is the account's country/region zone (the phone
     country code — e.g. 66 Thailand, 65 Singapore); it routes the account lookup, so a wrong value
     gives "account not registered". We choose the CLIENTID at login (no mismatch); the durable
-    refreshToken is what we persist. Social logins (Google/Facebook) have no password — share the AC
-    to a throwaway email/password account and log in with that instead.
+    refreshToken is what we persist. Social logins (Google/Facebook/Apple) have no password — share
+    the AC to a throwaway email/password account and log in with that instead.
 
     ``transport`` MUST be HA's shared-client transport (:func:`async_cloud_transport`): the
     library's own default would construct an httpx client, and that loads the CA bundle from disk —
@@ -175,6 +176,9 @@ async def _async_login_cloud(
         CONF_CLOUD_CLIENT_ID: result.client_id,
         # prefer the zone the server echoes back; fall back to what we sent
         CONF_ZONE_INFO: str(result.raw.get("zoneInfo") or zone),
+        # the account's data-centre flag: a retained account ("identify" not "1") is held by the
+        # India centre whatever its zone, so its key refreshes must go there too (issue #22)
+        CONF_IDENTIFY: result.identify,
     }
 
 
@@ -273,13 +277,29 @@ async def _async_fetch_localkey(
     creds = GatewayCreds.derive(
         usdk_client_id=cloud_data[CONF_CLOUD_CLIENT_ID],
         access_token=cloud_data[CONF_ACCESS_TOKEN],
-        # the key lives in the account's own data centre — gw-sea for India (zone 91), gw-sgp else
-        host=Domains.for_zone(cloud_data.get(CONF_ZONE_INFO, "0")).gateway,
+        # the key lives in the account's own data centre: gw-sea for India (zone 91) and for a
+        # retained account (identify not "1", issue #22), gw-sgp otherwise
+        host=Domains.for_account(
+            cloud_data.get(CONF_ZONE_INFO, "0"), cloud_data.get(CONF_IDENTIFY)
+        ).gateway,
     )
     local_key = await hass.async_add_executor_job(
         partial(get_localkey_via_gateway, creds, device_id, timeout=GATEWAY_TIMEOUT)
     )
     return local_key.key, local_key.version
+
+
+def _signed_in_data(stored: dict[str, str], cloud: HaierCloud) -> dict[str, str]:
+    """A stored account as the client that just refreshed it now knows it.
+
+    The refresh re-mints the access token and re-reports the account's data-centre flag; a flag the
+    reply carried wins over the stored one, so the key fetch that follows asks the right gateway.
+    """
+    out = {**stored, CONF_ACCESS_TOKEN: cloud.access_token}
+    identify = getattr(cloud, "identify", "")
+    if isinstance(identify, str) and identify:
+        out[CONF_IDENTIFY] = identify
+    return out
 
 
 async def _async_account_lacks(cloud: HaierCloud, device_id: str) -> bool:
@@ -292,9 +312,10 @@ async def _async_account_lacks(cloud: HaierCloud, device_id: str) -> bool:
 
     An EMPTY list is not an answer either. It is what an account read from the wrong data centre
     returns, with a success code (issue #18: an India account's list came back ``[]`` from the
-    Singapore hosts). The zone picks the data centre, but `docs/FUTURE_WORK.md` item 72 records the
-    case the zone cannot see, and that account would be told, wrongly, to sign in with another one.
-    Only a list that has devices, none of them this one, says the appliance is not on it.
+    Singapore hosts; issue #22: a retained Malaysian account's did the same). The zone and the
+    account's ``identify`` flag pick the centre, but should either be misread the account would be
+    told, wrongly, to sign in with another one. Only a list that has devices, none of them this
+    one, says the appliance is not on it.
     """
     try:
         devices = await cloud.list_devices_v2()
@@ -506,6 +527,7 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_CLOUD_CLIENT_ID: token[0],
                 CONF_ACCESS_TOKEN: str(data.get(CONF_ACCESS_TOKEN) or ""),
                 CONF_ZONE_INFO: str(data.get(CONF_ZONE_INFO) or "0"),
+                **({CONF_IDENTIFY: str(data[CONF_IDENTIFY])} if data.get(CONF_IDENTIFY) else {}),
             })
         return out
 
@@ -528,6 +550,7 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                 replace(SEA_APP_CREDENTIALS, client_id=data[CONF_CLOUD_CLIENT_ID]),
                 data.get(CONF_ACCESS_TOKEN) or "",
                 zone_info=data.get(CONF_ZONE_INFO, "0"),
+                identify=data.get(CONF_IDENTIFY),
                 # HA's shared httpx client: building one here would load the CA bundle from disk,
                 # which is blocking I/O on the event loop
                 transport=async_cloud_transport(self.hass),
@@ -564,7 +587,7 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
             if cloud is None:
                 continue
             self._cloud = cloud
-            self._cloud_data = {**stored, CONF_ACCESS_TOKEN: cloud.access_token}
+            self._cloud_data = _signed_in_data(stored, cloud)
             try:
                 self._devices = await cloud.list_devices_v2()
             except (CloudError, OSError, RuntimeError, TimeoutError) as err:
@@ -704,7 +727,7 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
             self._login_error = "account_expired"
             return await self.async_step_login()
         self._cloud = cloud
-        self._cloud_data = {**stored, CONF_ACCESS_TOKEN: cloud.access_token}
+        self._cloud_data = _signed_in_data(stored, cloud)
         try:
             self._devices = await self._cloud.list_devices_v2()
         except (CloudError, OSError, RuntimeError, TimeoutError) as err:
@@ -724,10 +747,10 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Sign in with your Haismart **email/phone + password**, then pick a device.
 
-        Only for accounts that have a password — Google/Facebook sign-ins have none, so share the AC
-        to a throwaway email/password account and log in with that instead. The country selects the
-        account's dialling-code zone, which routes the account lookup. localKey is pulled locally
-        after."""
+        Only for accounts that have a password — Google/Facebook/Apple sign-ins have none, so share
+        the AC to a throwaway email/password account and log in with that instead. The country
+        selects the account's dialling-code zone, which routes the account lookup. localKey is
+        pulled locally after."""
         errors: dict[str, str] = {}
         placeholders: dict[str, str] = {}
         if user_input is not None:
@@ -1144,6 +1167,7 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                 replace(SEA_APP_CREDENTIALS, client_id=data[CONF_CLOUD_CLIENT_ID]),
                 data.get(CONF_ACCESS_TOKEN) or "",
                 zone_info=data.get(CONF_ZONE_INFO, "0"),
+                identify=data.get(CONF_IDENTIFY),
                 transport=async_cloud_transport(self.hass),
             )
             cloud.access_token = (

@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Haier-apparaat toevoegen",
-        "description": "Inloggen is de aanbevolen route: Home Assistant haalt de lokale sleutel op, vindt het apparaat op uw netwerk en leest het model uit, dus er valt niets te plakken. Daarna communiceert het rechtstreeks met het apparaat — en zodra alles is ingesteld kunt u het apparaat volledig van internet afsluiten; zie de README over volledig cloudonafhankelijk werken.\n\nGoogle-/Facebook-accounts: maak een apart Haier-account met e-mail en wachtwoord, deel uw apparaten daarmee in de app en log daarna in met dat account.",
+        "description": "Inloggen is de aanbevolen route: Home Assistant haalt de lokale sleutel op, vindt het apparaat op uw netwerk en leest het model uit, dus er valt niets te plakken. Daarna communiceert het rechtstreeks met het apparaat — en zodra alles is ingesteld kunt u het apparaat volledig van internet afsluiten; zie de README over volledig cloudonafhankelijk werken.\n\nGoogle-/Facebook-/Apple-accounts: maak een apart Haier-account met e-mail en wachtwoord, deel uw apparaten daarmee in de app en log daarna in met dat account.",
         "menu_options": {
           "account": "Het al toegevoegde Haier-account gebruiken (niets in te typen)",
           "login": "Inloggen met uw Haier-account (aanbevolen)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Aanmelden bij je Haier-account",
-        "description": "Gebruik hetzelfde account als in de Haier-/Haismart-app. Aanmelden gebeurt één keer — daarna praat Home Assistant alleen nog met het apparaat in je eigen netwerk.\n\nMeld je je aan met Google of Facebook? Die accounts hebben geen wachtwoord. Maak een Haier-account met e-mailadres en wachtwoord, deel het apparaat daarmee in de app en meld je hier met dat account aan.",
+        "description": "Gebruik hetzelfde account als in de Haier-/Haismart-app. Aanmelden gebeurt één keer — daarna praat Home Assistant alleen nog met het apparaat in je eigen netwerk.\n\nMeld je je aan met Google, Facebook of Apple? Die accounts hebben geen wachtwoord. Maak een Haier-account met e-mailadres en wachtwoord, deel het apparaat daarmee in de app en meld je hier met dat account aan.",
         "data": {
           "username": "E-mailadres of telefoonnummer",
           "password": "Wachtwoord",
@@ -177,7 +177,7 @@
       "reauth_successful": "De lokale sleutel is bijgewerkt.",
       "all_configured": "Alle apparaten van dit account zijn al aan Home Assistant toegevoegd.",
       "unknown": "Onverwachte fout — de aankondiging van het apparaat werd niet begrepen.",
-      "no_devices": "Aangemeld als {username}, maar dit Haier-account heeft geen apparaten. Meld je je in de app aan met Google of Facebook, deel het apparaat dan eerst met dit account in de app en probeer het daarna opnieuw.",
+      "no_devices": "Aangemeld als {username}, maar dit Haier-account heeft geen apparaten. Meld je je in de app aan met Google, Facebook of Apple, deel het apparaat dan eerst met dit account in de app en probeer het daarna opnieuw.",
       "already_in_progress": "Dit apparaat wordt al ingesteld.",
       "account_no_devices": "Het hier al ingestelde Haier-account vermeldt geen apparaten meer. Controleer of het apparaat nog onder dit account in de Haier-app staat en probeer het opnieuw.",
       "local_key_shown": "Er is niets gewijzigd."

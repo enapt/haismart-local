@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Pridať jednotku Haier",
-        "description": "Prihlásenie je odporúčaná cesta: Home Assistant získa lokálny kľúč, nájde jednotku vo vašej sieti a načíta jej model, takže nie je čo vkladať. Odvtedy komunikuje s jednotkou priamo — a keď je všetko nastavené, môžete jednotke úplne zablokovať prístup na internet; pozrite README o plnej nezávislosti od cloudu.\n\nÚčty Google/Facebook: vytvorte si samostatný účet Haier s e-mailom a heslom, zdieľajte s ním v aplikácii svoje jednotky a potom sa prihláste týmto účtom.",
+        "description": "Prihlásenie je odporúčaná cesta: Home Assistant získa lokálny kľúč, nájde jednotku vo vašej sieti a načíta jej model, takže nie je čo vkladať. Odvtedy komunikuje s jednotkou priamo — a keď je všetko nastavené, môžete jednotke úplne zablokovať prístup na internet; pozrite README o plnej nezávislosti od cloudu.\n\nÚčty Google/Facebook/Apple: vytvorte si samostatný účet Haier s e-mailom a heslom, zdieľajte s ním v aplikácii svoje jednotky a potom sa prihláste týmto účtom.",
         "menu_options": {
           "account": "Použiť už pridaný účet Haier (nič netreba zadávať)",
           "login": "Prihlásiť sa účtom Haier (odporúčané)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Prihláste sa do svojho účtu Haier",
-        "description": "Použite rovnaký účet ako v aplikácii Haier / Haismart. Prihlásenie prebehne len raz – potom Home Assistant komunikuje výhradne s jednotkou vo vašej sieti.\n\nPrihlasujete sa cez Google alebo Facebook? Tieto účty nemajú heslo. Vytvorte si účet Haier s e-mailom a heslom, zdieľajte s ním v aplikácii jednotku a potom sa tu prihláste týmto účtom.",
+        "description": "Použite rovnaký účet ako v aplikácii Haier / Haismart. Prihlásenie prebehne len raz – potom Home Assistant komunikuje výhradne s jednotkou vo vašej sieti.\n\nPrihlasujete sa cez Google, Facebook alebo Apple? Tieto účty nemajú heslo. Vytvorte si účet Haier s e-mailom a heslom, zdieľajte s ním v aplikácii jednotku a potom sa tu prihláste týmto účtom.",
         "data": {
           "username": "E-mail alebo telefónne číslo",
           "password": "Heslo",
@@ -177,7 +177,7 @@
       "reauth_successful": "Lokálny kľúč bol aktualizovaný.",
       "all_configured": "Všetky jednotky tohto účtu sú už v Home Assistantovi pridané.",
       "unknown": "Neočakávaná chyba – ohlásenie zariadenia nebolo zrozumiteľné.",
-      "no_devices": "Prihlásené ako {username}, ale tento účet Haier nemá žiadne zariadenia. Ak sa do aplikácie prihlasujete cez Google alebo Facebook, najprv v aplikácii zdieľajte jednotku s týmto účtom a potom to skúste znova.",
+      "no_devices": "Prihlásené ako {username}, ale tento účet Haier nemá žiadne zariadenia. Ak sa do aplikácie prihlasujete cez Google, Facebook alebo Apple, najprv v aplikácii zdieľajte jednotku s týmto účtom a potom to skúste znova.",
       "already_in_progress": "Táto jednotka sa už nastavuje.",
       "account_no_devices": "Účet Haier, ktorý je tu už nastavený, už neuvádza žiadne zariadenia. Skontrolujte, či je jednotka v aplikácii Haier stále pod týmto účtom, a skúste to znova.",
       "local_key_shown": "Nič sa nezmenilo."

@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Dodaj sprzęt Haier",
-        "description": "Logowanie to zalecana droga: Home Assistant pobiera klucz lokalny, znajduje urządzenie w Twojej sieci i odczytuje jego model, więc nie trzeba niczego wklejać. Od tej chwili komunikuje się bezpośrednio ze sprzętem — a po zakończeniu konfiguracji możesz całkowicie odciąć urządzenie od internetu; zobacz README o pełnej niezależności od chmury.\n\nKonta Google/Facebook: załóż osobne konto Haier z adresem e-mail i hasłem, udostępnij mu swoje sprzęty w aplikacji, a następnie zaloguj się na to konto.",
+        "description": "Logowanie to zalecana droga: Home Assistant pobiera klucz lokalny, znajduje urządzenie w Twojej sieci i odczytuje jego model, więc nie trzeba niczego wklejać. Od tej chwili komunikuje się bezpośrednio ze sprzętem — a po zakończeniu konfiguracji możesz całkowicie odciąć urządzenie od internetu; zobacz README o pełnej niezależności od chmury.\n\nKonta Google/Facebook/Apple: załóż osobne konto Haier z adresem e-mail i hasłem, udostępnij mu swoje sprzęty w aplikacji, a następnie zaloguj się na to konto.",
         "menu_options": {
           "account": "Użyj już dodanego konta Haier (nic nie trzeba wpisywać)",
           "login": "Zaloguj się kontem Haier (zalecane)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Zaloguj się do konta Haier",
-        "description": "Użyj tego samego konta, którego używasz w aplikacji Haier / Haismart. Logowanie następuje tylko raz — potem Home Assistant komunikuje się wyłącznie ze sprzętem w Twojej sieci.\n\nLogujesz się przez Google lub Facebooka? Takie konta nie mają hasła. Załóż konto Haier z adresem e-mail i hasłem, udostępnij mu sprzęt w aplikacji, a potem zaloguj się tutaj tym kontem.",
+        "description": "Użyj tego samego konta, którego używasz w aplikacji Haier / Haismart. Logowanie następuje tylko raz — potem Home Assistant komunikuje się wyłącznie ze sprzętem w Twojej sieci.\n\nLogujesz się przez Google, Facebooka lub Apple? Takie konta nie mają hasła. Załóż konto Haier z adresem e-mail i hasłem, udostępnij mu sprzęt w aplikacji, a potem zaloguj się tutaj tym kontem.",
         "data": {
           "username": "E-mail lub numer telefonu",
           "password": "Hasło",
@@ -177,7 +177,7 @@
       "reauth_successful": "Klucz lokalny został zaktualizowany.",
       "all_configured": "Wszystkie sprzęty z tego konta zostały już dodane do Home Assistanta.",
       "unknown": "Nieoczekiwany błąd — nie udało się zrozumieć ogłoszenia urządzenia.",
-      "no_devices": "Zalogowano jako {username}, ale to konto Haier nie ma żadnych urządzeń. Jeśli logujesz się w aplikacji przez Google lub Facebooka, najpierw udostępnij sprzęt temu kontu w aplikacji, a potem spróbuj ponownie.",
+      "no_devices": "Zalogowano jako {username}, ale to konto Haier nie ma żadnych urządzeń. Jeśli logujesz się w aplikacji przez Google, Facebooka lub Apple, najpierw udostępnij sprzęt temu kontu w aplikacji, a potem spróbuj ponownie.",
       "already_in_progress": "Ten sprzęt jest już konfigurowany.",
       "account_no_devices": "Konto Haier już skonfigurowane tutaj nie wymienia żadnych urządzeń. Sprawdź, czy sprzęt nadal jest w aplikacji Haier na tym koncie, i spróbuj ponownie.",
       "local_key_shown": "Nic nie zostało zmienione."

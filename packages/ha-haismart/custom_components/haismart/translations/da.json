@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Tilføj et Haier-apparat",
-        "description": "At logge ind er den anbefalede vej: Home Assistant henter den lokale nøgle, finder enheden på dit netværk og læser dens model, så der er ikke noget at indsætte. Derefter taler den direkte med apparatet — og når alt er sat op, kan du helt blokere enhedens internetadgang; se README om at blive fuldstændig uafhængig af skyen.\n\nGoogle-/Facebook-konti: opret en separat Haier-konto med e-mail og adgangskode, del dine apparat med den i appen, og log derefter ind med den konto.",
+        "description": "At logge ind er den anbefalede vej: Home Assistant henter den lokale nøgle, finder enheden på dit netværk og læser dens model, så der er ikke noget at indsætte. Derefter taler den direkte med apparatet — og når alt er sat op, kan du helt blokere enhedens internetadgang; se README om at blive fuldstændig uafhængig af skyen.\n\nGoogle-/Facebook-/Apple-konti: opret en separat Haier-konto med e-mail og adgangskode, del dine apparat med den i appen, og log derefter ind med den konto.",
         "menu_options": {
           "account": "Brug den Haier-konto, der allerede er tilføjet (intet at indtaste)",
           "login": "Log ind med din Haier-konto (anbefales)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Log ind på din Haier-konto",
-        "description": "Brug den samme konto som i Haier-/Haismart-appen. Login sker kun én gang – derefter taler Home Assistant udelukkende med apparatet på dit netværk.\n\nLogger du ind med Google eller Facebook? De konti har ingen adgangskode. Opret en Haier-konto med e-mail og adgangskode, del anlægget med den i appen, og log derefter ind her med den konto.",
+        "description": "Brug den samme konto som i Haier-/Haismart-appen. Login sker kun én gang – derefter taler Home Assistant udelukkende med apparatet på dit netværk.\n\nLogger du ind med Google, Facebook eller Apple? De konti har ingen adgangskode. Opret en Haier-konto med e-mail og adgangskode, del anlægget med den i appen, og log derefter ind her med den konto.",
         "data": {
           "username": "E-mail eller telefonnummer",
           "password": "Adgangskode",
@@ -177,7 +177,7 @@
       "reauth_successful": "Den lokale nøgle er opdateret.",
       "all_configured": "Alle denne kontos apparat er allerede tilføjet til Home Assistant.",
       "unknown": "Uventet fejl – enhedens annoncering blev ikke forstået.",
-      "no_devices": "Logget ind som {username}, men denne Haier-konto har ingen enheder. Hvis du logger ind i appen med Google eller Facebook, så del først apparatet med denne konto i appen, og prøv derefter igen.",
+      "no_devices": "Logget ind som {username}, men denne Haier-konto har ingen enheder. Hvis du logger ind i appen med Google, Facebook eller Apple, så del først apparatet med denne konto i appen, og prøv derefter igen.",
       "already_in_progress": "Dette apparat er allerede ved at blive sat op.",
       "account_no_devices": "Den Haier-konto, der allerede er sat op her, viser ikke længere nogen enheder. Kontrollér, at apparatet stadig ligger under denne konto i Haier-appen, og prøv igen.",
       "local_key_shown": "Intet blev ændret."

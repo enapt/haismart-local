@@ -5,7 +5,9 @@ import pytest
 
 from haismart_extractor.cloud import (
     AC_APP_TYPE_CODES,
+    ACCOUNT_REFRESH_PATH,
     DEVICE_LIST_PATH,
+    DEVICE_LIST_PATH_V2,
     DEVICE_MODEL_PATH,
     LOGIN_PATH,
     PUBLIC_CONFIG_URL,
@@ -1110,6 +1112,139 @@ async def test_an_explicitly_pinned_domains_is_not_overridden_by_the_zone() -> N
     pinned (the yanshou/acceptance hosts, for instance, are selected explicitly)."""
     pinned = Domains(login="uhome-sea-yanshou.haieriot.net")
     cloud = HaierCloud(AppCredentials("a", "k", "c"), "T", zone_info="91", domains=pinned)
+    assert cloud.domains is pinned
+
+
+# --- retained accounts (issue #22): the India centre holds them whatever their region ---
+
+
+def test_domains_for_account_follows_the_identify_flag() -> None:
+    """The app's selector has a second input beside the zone: the account's ``identify``, from the
+    sign-in reply. ``"1"`` is an ordinary account (the zone decides); any other value marks a
+    *retained* account, whose device list, digital model, token refresh and key gateway are all in
+    the India centre, whatever the zone. Absent means "not told": the zone decides, as it did for
+    every account before the flag was read."""
+    for zone in ("60", "66", "65", "0"):
+        assert Domains.for_account(zone, "0") == Domains.for_zone("91")      # retained -> India
+        assert Domains.for_account(zone, "2") == Domains.for_zone("91")
+        assert Domains.for_account(zone, "1") == Domains.for_zone(zone)      # ordinary -> zone
+        assert Domains.for_account(zone, " 1 ") == Domains.for_zone(zone)
+        for unknown in (None, "", "  "):
+            assert Domains.for_account(zone, unknown) == Domains.for_zone(zone)
+    # India is India whatever the flag says
+    for flag in ("1", "0", None):
+        assert Domains.for_account("91", flag) == Domains.for_zone("91")
+    assert Domains.for_account("60", 0) == Domains.for_zone("91")   # a number from JSON still counts
+
+
+async def test_a_retained_login_routes_every_device_call_to_the_india_centre() -> None:
+    """Issue #22: a Malaysian account (zone 60) signed in, then read an EMPTY device list from
+    Singapore and ``errNo=15`` from gw-sgp. Its sign-in reply says ``identify`` is not ``"1"`` --
+    the app then sends uhome, uws and gw to the India hosts -- so the client must too."""
+    calls: list[Request] = []
+
+    async def transport(req: Request) -> Response:
+        calls.append(req)
+        if req.url.endswith(LOGIN_PATH):
+            return Response(200, json.dumps({"retCode": "00000", "data": {"tokenInfo": {
+                "uhomeAccessToken": "2_A", "refreshToken": "2_R",
+                "zoneInfo": "60", "identify": "0"}}}))
+        return Response(200, json.dumps({"retCode": "00000", "data": {"deviceInfos": []}}))
+
+    client, result = await HaierCloud.login(
+        AppCredentials("a", "k", "c"), "u@e.com", "pw", zone_info="60", transport=transport
+    )
+    assert result.identify == "0"
+    assert client.identify == "0"
+    assert client.domains == Domains.for_zone("91")
+    assert client.domains.gateway == "gw-sea.haieriot.net"
+
+    await client.list_devices_v2()
+    assert calls[-1].url == "https://uhome-sea.haieriot.net" + DEVICE_LIST_PATH_V2
+    # the app puts the account's identify on every request after sign-in
+    assert calls[-1].headers["identify"] == "0"
+    assert calls[-1].headers["zoneInfo"] == "60"      # the region itself is unchanged
+    assert "identify" not in calls[0].headers         # the password sign-in itself sends none
+
+
+async def test_an_ordinary_login_stays_on_its_zone_centre() -> None:
+    """``identify: "1"`` is what an ordinary account gets (measured on a zone-66 account whose
+    appliances are on Singapore): nothing moves."""
+    resp = {"retCode": "00000", "data": {"tokenInfo": {
+        "uhomeAccessToken": "2_A", "refreshToken": "2_R", "zoneInfo": "66", "identify": "1"}}}
+    client, result = await HaierCloud.login(
+        AppCredentials("a", "k", "c"), "u@e.com", "pw",
+        zone_info="66", transport=Capture(Response(200, json.dumps(resp))),
+    )
+    assert result.identify == "1"
+    assert client.domains == Domains.for_zone("66")
+    cap = Capture(Response(200, json.dumps({"retCode": "00000", "data": {"deviceInfos": []}})))
+    client._transport = cap
+    await client.list_devices_v2()
+    assert cap.request.url == "https://uhome-sgp.haieriot.net" + DEVICE_LIST_PATH_V2
+    assert cap.request.headers["identify"] == "1"
+
+
+async def test_a_login_that_carries_no_identify_changes_nothing() -> None:
+    """No flag, no header and no move: the zone decides, exactly as before the flag was read."""
+    resp = {"retCode": "00000", "data": {"tokenInfo": {"uhomeAccessToken": "2_A", "refreshToken": "2_R"}}}
+    client, result = await HaierCloud.login(
+        AppCredentials("a", "k", "c"), "u@e.com", "pw",
+        zone_info="60", transport=Capture(Response(200, json.dumps(resp))),
+    )
+    assert result.identify == ""
+    assert client.identify == ""
+    assert client.domains == Domains.for_zone("60")
+    cap = Capture(Response(200, json.dumps({"retCode": "00000", "data": {"deviceInfos": []}})))
+    client._transport = cap
+    await client.list_devices_v2()
+    assert "identify" not in cap.request.headers
+
+
+async def test_a_stored_retained_flag_routes_the_refresh_itself() -> None:
+    """A client rebuilt from a stored account (every key refresh) starts in the right centre, so
+    even the token refresh -- the first call it makes -- goes where the app sends it."""
+    cap = Capture(Response(200, json.dumps({"retCode": "00000", "data": {"tokenInfo": {
+        "accountToken": "2_NEW", "refreshToken": "2_RT", "identify": "0"}}})))
+    cloud = HaierCloud(AppCredentials("a", "k", "CID"), "OLD", zone_info="60", identify="0",
+                       transport=cap)
+    result = await cloud.refresh_token("2_RT")
+    assert cap.request.url == "https://uhome-sea.haieriot.net" + ACCOUNT_REFRESH_PATH
+    assert cap.request.headers["identify"] == "0"
+    assert result.identify == "0"
+
+
+async def test_a_refresh_that_reports_the_flag_moves_the_client() -> None:
+    """The refresh reply carries ``identify`` too (the app re-reads it there and restarts its SDK
+    when it changes). A client that did not know it follows the reply for every later call."""
+    cap = Capture(Response(200, json.dumps({"retCode": "00000", "data": {"tokenInfo": {
+        "accountToken": "2_NEW", "refreshToken": "2_RT", "identify": "0"}}})))
+    cloud = HaierCloud(AppCredentials("a", "k", "CID"), "OLD", zone_info="60", transport=cap)
+    assert cloud.domains == Domains.for_zone("60")
+    await cloud.refresh_token("2_RT")
+    assert cloud.identify == "0"
+    assert cloud.domains == Domains.for_zone("91")
+    # and back: an account the reply calls ordinary returns to its zone's centre
+    cap.response = Response(200, json.dumps({"retCode": "00000", "data": {"tokenInfo": {
+        "accountToken": "2_NEW", "refreshToken": "2_RT", "identify": "1"}}}))
+    await cloud.refresh_token("2_RT")
+    assert cloud.domains == Domains.for_zone("60")
+    # a reply that says nothing leaves what the client knew
+    cap.response = Response(200, json.dumps({"retCode": "00000", "data": {"tokenInfo": {
+        "accountToken": "2_NEW", "refreshToken": "2_RT"}}}))
+    await cloud.refresh_token("2_RT")
+    assert cloud.identify == "1"
+    assert cloud.domains == Domains.for_zone("60")
+
+
+async def test_pinned_domains_are_not_moved_by_the_identify_flag() -> None:
+    pinned = Domains(login="uhome-sea-yanshou.haieriot.net")
+    cap = Capture(Response(200, json.dumps({"retCode": "00000", "data": {"tokenInfo": {
+        "accountToken": "2_NEW", "refreshToken": "2_RT", "identify": "0"}}})))
+    cloud = HaierCloud(AppCredentials("a", "k", "c"), "T", zone_info="60", identify="0",
+                       domains=pinned, transport=cap)
+    assert cloud.domains is pinned
+    await cloud.refresh_token("2_RT")
     assert cloud.domains is pinned
 async def test_a_catalogue_that_ignores_paging_does_not_loop_forever() -> None:
     """A server that answers every index with the same full page must end the sweep, not spin."""

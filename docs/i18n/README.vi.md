@@ -133,7 +133,7 @@ lấy khóa và tìm thấy máy trong mạng.
 > Haier được tạo** — không phải nơi lắp thiết bị, và không nhất thiết là nơi bạn đang sống. Nếu chọn
 > sai, máy chủ Haier báo "tài khoản chưa đăng ký", nghe như thể sai mật khẩu.
 
-**Đăng nhập bằng Google hoặc Facebook?** Những tài khoản đó không có mật khẩu. Hãy tạo một tài khoản
+**Đăng nhập bằng Google, Facebook hoặc Apple?** Những tài khoản đó không có mật khẩu. Hãy tạo một tài khoản
 Haier bằng email và mật khẩu, **chia sẻ thiết bị sang tài khoản đó** trong ứng dụng, rồi dùng tài
 khoản ấy ở đây.
 

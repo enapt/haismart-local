@@ -93,13 +93,14 @@ def _fetch_keys(result: Any, device_ids: list[str], region: str) -> dict[str, An
 
     Appliances that fail are omitted rather than aborting the rest: one unplugged air conditioner
     must not deny somebody the key for the one they are actually trying to fix. The gateway host
-    follows the account's region (``gw-sea`` for India, ``gw-sgp`` otherwise) — the key lives in the
-    same data centre as the device.
+    follows the account's data centre — ``gw-sea`` for India and for a retained account (its
+    sign-in reply's ``identify`` is not ``"1"``), ``gw-sgp`` otherwise; the key lives in the same
+    centre as the device.
     """
     creds = GatewayCreds.derive(
         usdk_client_id=result.client_id,
         access_token=result.access_token,
-        host=Domains.for_zone(region).gateway,
+        host=Domains.for_account(region, getattr(result, "identify", "")).gateway,
     )
     return GatewayClient(creds).get_localkeys(device_ids, timeout=GATEWAY_TIMEOUT)
 

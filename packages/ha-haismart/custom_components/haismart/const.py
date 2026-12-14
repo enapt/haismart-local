@@ -112,6 +112,11 @@ CONF_REFRESH_TOKEN = "refresh_token"
 CONF_ACCESS_TOKEN = "access_token"
 CONF_CLOUD_CLIENT_ID = "cloud_client_id"  # per-install uSDK CLIENTID (32-hex), the token's terminal
 CONF_ZONE_INFO = "zone_info"
+# The account's data-centre flag from its sign-in (and refresh) reply, `tokenInfo.identify`: "1" is
+# an ordinary account, routed by its zone; any other value is a retained account the India centre
+# holds whatever its zone (haismart_extractor.cloud.Domains.for_account). Absent on entries stored
+# before it was kept -- the zone decides for those, which is where their appliances were found.
+CONF_IDENTIFY = "identify"
 # Optional MQTT-gateway CONNECT credentials. No longer required: the coordinator derives every
 # gateway credential (`_async_gateway_refresh` + `haismart_extractor.gateway.derive_gateway_auth`) —
 # clientId from CONF_CLOUD_CLIENT_ID, token from CONF_REFRESH_TOKEN, and the username/password from

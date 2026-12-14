@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Adaugă un aparat Haier",
-        "description": "Autentificarea este calea recomandată: Home Assistant obține cheia locală, găsește aparatul în rețeaua dumneavoastră și îi citește modelul, deci nu aveți nimic de lipit. De atunci comunică direct cu aparatul — iar după configurare puteți bloca complet accesul acestuia la internet; consultați README despre independența totală față de cloud.\n\nConturi Google/Facebook: creați un cont Haier separat, cu e-mail și parolă, partajați-i aparatele în aplicație și autentificați-vă apoi cu acel cont.",
+        "description": "Autentificarea este calea recomandată: Home Assistant obține cheia locală, găsește aparatul în rețeaua dumneavoastră și îi citește modelul, deci nu aveți nimic de lipit. De atunci comunică direct cu aparatul — iar după configurare puteți bloca complet accesul acestuia la internet; consultați README despre independența totală față de cloud.\n\nConturi Google/Facebook/Apple: creați un cont Haier separat, cu e-mail și parolă, partajați-i aparatele în aplicație și autentificați-vă apoi cu acel cont.",
         "menu_options": {
           "account": "Folosește contul Haier deja adăugat (nu trebuie tastat nimic)",
           "login": "Autentificare cu contul Haier (recomandat)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Autentifică-te în contul tău Haier",
-        "description": "Folosește același cont pe care îl folosești în aplicația Haier / Haismart. Autentificarea are loc o singură dată — după aceea, Home Assistant comunică doar cu aparatul din rețeaua ta.\n\nTe autentifici cu Google sau Facebook? Acele conturi nu au parolă. Creează un cont Haier cu e-mail și parolă, partajează-i aparatul din aplicație, apoi autentifică-te aici cu el.",
+        "description": "Folosește același cont pe care îl folosești în aplicația Haier / Haismart. Autentificarea are loc o singură dată — după aceea, Home Assistant comunică doar cu aparatul din rețeaua ta.\n\nTe autentifici cu Google, Facebook sau Apple? Acele conturi nu au parolă. Creează un cont Haier cu e-mail și parolă, partajează-i aparatul din aplicație, apoi autentifică-te aici cu el.",
         "data": {
           "username": "E-mail sau număr de telefon",
           "password": "Parolă",
@@ -177,7 +177,7 @@
       "reauth_successful": "Cheia locală a fost actualizată.",
       "all_configured": "Toate aparatele acestui cont sunt deja adăugate în Home Assistant.",
       "unknown": "Eroare neașteptată — anunțul dispozitivului nu a fost înțeles.",
-      "no_devices": "Autentificat ca {username}, dar acest cont Haier nu are dispozitive. Dacă intri în aplicație cu Google sau Facebook, partajează mai întâi aparatul cu acest cont din aplicație, apoi încearcă din nou.",
+      "no_devices": "Autentificat ca {username}, dar acest cont Haier nu are dispozitive. Dacă intri în aplicație cu Google, Facebook sau Apple, partajează mai întâi aparatul cu acest cont din aplicație, apoi încearcă din nou.",
       "already_in_progress": "Acest aparat este deja în curs de configurare.",
       "account_no_devices": "Contul Haier deja configurat aici nu mai listează niciun dispozitiv. Verifică dacă aparatul este încă în aplicația Haier pe acest cont, apoi încearcă din nou.",
       "local_key_shown": "Nu s-a modificat nimic."

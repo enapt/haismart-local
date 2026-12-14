@@ -197,3 +197,32 @@ async def test_an_unreachable_cloud_is_not_called_a_failed_sign_in(signed_in, mo
     assert await _go(["--username", "me@x.com", "--region", "44"]) == 1
     err = capsys.readouterr().err
     assert "could not reach Haier" in err and "sign-in failed" not in err
+
+
+@pytest.mark.parametrize(
+    ("region", "identify", "host"),
+    [
+        ("60", "0", "gw-sea.haieriot.net"),   # issue #22: a retained account, whatever its region
+        ("60", "1", "gw-sgp.haieriot.net"),   # an ordinary account stays with its region
+        ("60", "", "gw-sgp.haieriot.net"),    # a reply that says nothing: the region decides
+        ("91", "1", "gw-sea.haieriot.net"),   # India is India
+    ],
+)
+def test_the_key_comes_from_the_accounts_own_data_centre(monkeypatch, region, identify, host) -> None:
+    """The key lives in the same centre as the device: a retained account's keys are on gw-sea,
+    and on gw-sgp it gets ``errNo=15`` for every appliance -- the report in issue #22."""
+    from haismart_extractor import cli
+
+    seen = {}
+
+    class Gateway:
+        def __init__(self, creds):
+            seen["host"] = creds.host
+
+        def get_localkeys(self, ids, timeout):
+            return {}
+
+    monkeypatch.setattr(cli, "GatewayClient", Gateway)
+    result = LoginResult(access_token="AT", refresh_token="RT", client_id="C" * 32, identify=identify)
+    cli._fetch_keys(result, ["ACB722A2CBEC"], region)
+    assert seen["host"] == host

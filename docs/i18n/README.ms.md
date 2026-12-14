@@ -141,7 +141,7 @@ mengambil kuncinya secara automatik, dan mencarinya dalam rangkaian anda.
 > sekarang. Jika silap, pelayan Haier melaporkan "akaun tidak berdaftar", yang kelihatan
 > seperti kata laluan salah.
 
-**Log masuk dengan Google atau Facebook?** Akaun tersebut tiada kata laluan. Cipta akaun Haier dengan
+**Log masuk dengan Google, Facebook atau Apple?** Akaun tersebut tiada kata laluan. Cipta akaun Haier dengan
 e-mel dan kata laluan, **kongsi perkakas itu kepada akaun tersebut** dalam aplikasi, kemudian guna
 akaun itu di sini.
 

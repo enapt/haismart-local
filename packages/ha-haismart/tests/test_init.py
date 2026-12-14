@@ -5971,3 +5971,98 @@ async def test_a_repeated_failure_is_counted_rather_than_logged_again(
     log = list(coordinator.control_log)
     assert log[-1]["repeats"] == 15 and log[-1]["error"].endswith("host down")
     assert log[-2]["error"] is None                                  # still there
+
+
+async def test_gateway_refresh_follows_a_stored_retained_flag(
+    hass: HomeAssistant, mock_uss, freezer
+) -> None:
+    """Issue #22: a retained account (``identify`` not "1") re-keys against gw-sea whatever its
+    region -- on gw-sgp every one of its appliances answers ``errNo=15``."""
+    from unittest.mock import patch
+
+    from haismart_extractor import LocalKey
+
+    entry = _entry(
+        cloud_client_id="A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        access_token="tok-abc",   # token direct -> gateway branch, no cloud refresh needed
+        zone_info="60",
+        identify="0",
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    mock_uss.read.return_value = []
+    mock_uss.read.side_effect = None
+    mock_uss.probe.return_value = 5
+
+    seen: dict[str, str] = {}
+
+    def _refresh(creds, _device_id, **_kw):
+        seen["host"] = creds.host
+        mock_uss.read.return_value = [mock_uss.frame]
+        return LocalKey(key="ffeeddccbbaa99887766554433221100", version=5)
+
+    with patch(
+        "custom_components.haismart.coordinator.get_localkey_via_gateway", side_effect=_refresh
+    ):
+        await _tick(hass, freezer)
+        await _tick(hass, freezer)
+        await hass.async_block_till_done()
+
+    assert seen.get("host") == "gw-sea.haieriot.net"
+
+
+async def test_a_refresh_reply_that_reports_the_flag_is_followed_and_kept(
+    hass: HomeAssistant, mock_uss, freezer
+) -> None:
+    """An entry that never stored the flag learns it from the token refresh (the app re-reads it
+    there too): the key fetch that follows goes to the centre the reply names, and the flag is
+    kept so the next refresh starts there."""
+    import json
+    from unittest.mock import patch
+
+    from haismart_extractor import LocalKey
+    from haismart_extractor.cloud import Response
+
+    from custom_components.haismart.const import CONF_IDENTIFY
+
+    entry = _entry(
+        cloud_client_id="A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4",
+        refresh_token="2_RT",
+        zone_info="60",
+    )
+    entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    mock_uss.read.return_value = []
+    mock_uss.read.side_effect = None
+    mock_uss.probe.return_value = 5
+
+    urls: list[str] = []
+
+    async def transport(req):
+        urls.append(req.url)
+        return Response(200, json.dumps({"retCode": "00000", "data": {"tokenInfo": {
+            "accountToken": "tok-new", "refreshToken": "2_RT", "identify": "0"}}}))
+
+    seen: dict[str, str] = {}
+
+    def _refresh(creds, _device_id, **_kw):
+        seen["host"] = creds.host
+        mock_uss.read.return_value = [mock_uss.frame]
+        return LocalKey(key="ffeeddccbbaa99887766554433221100", version=5)
+
+    with patch(
+        "custom_components.haismart.coordinator.get_localkey_via_gateway", side_effect=_refresh
+    ), patch(
+        "custom_components.haismart.coordinator.async_cloud_transport", return_value=transport
+    ):
+        await _tick(hass, freezer)
+        await _tick(hass, freezer)
+        await hass.async_block_till_done()
+
+    assert any(u.endswith("/accounts/v1/user/refreshToken") for u in urls), urls
+    assert seen.get("host") == "gw-sea.haieriot.net"
+    assert entry.data[CONF_IDENTIFY] == "0"

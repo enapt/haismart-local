@@ -4,7 +4,7 @@
     "step": {
       "user": {
         "title": "Ajouter un appareil Haier",
-        "description": "La connexion est la méthode recommandée : Home Assistant récupère la clé locale, trouve l'appareil sur votre réseau et lit son modèle, il n'y a donc rien à coller. Il communique ensuite directement avec l'appareil — et une fois l'installation terminée, vous pouvez couper complètement l'accès Internet de l'appareil ; voir le README sur l'indépendance totale vis-à-vis du cloud.\n\nComptes Google/Facebook : créez un compte Haier dédié avec e-mail et mot de passe, partagez-lui vos appareils dans l'application, puis connectez-vous avec ce compte.",
+        "description": "La connexion est la méthode recommandée : Home Assistant récupère la clé locale, trouve l'appareil sur votre réseau et lit son modèle, il n'y a donc rien à coller. Il communique ensuite directement avec l'appareil — et une fois l'installation terminée, vous pouvez couper complètement l'accès Internet de l'appareil ; voir le README sur l'indépendance totale vis-à-vis du cloud.\n\nComptes Google/Facebook/Apple : créez un compte Haier dédié avec e-mail et mot de passe, partagez-lui vos appareils dans l'application, puis connectez-vous avec ce compte.",
         "menu_options": {
           "account": "Utiliser le compte Haier déjà ajouté (rien à saisir)",
           "login": "Se connecter avec votre compte Haier (recommandé)",
@@ -13,7 +13,7 @@
       },
       "login": {
         "title": "Connexion à votre compte Haier",
-        "description": "Utilisez le même compte que dans l'application Haier / Haismart. La connexion n'a lieu qu'une seule fois — ensuite, Home Assistant ne dialogue qu'avec l'appareil, sur votre réseau.\n\nVous vous connectez avec Google ou Facebook ? Ces comptes n'ont pas de mot de passe. Créez un compte Haier avec une adresse e-mail et un mot de passe, partagez-lui l'appareil dans l'application, puis connectez-vous ici avec celui-ci.",
+        "description": "Utilisez le même compte que dans l'application Haier / Haismart. La connexion n'a lieu qu'une seule fois — ensuite, Home Assistant ne dialogue qu'avec l'appareil, sur votre réseau.\n\nVous vous connectez avec Google, Facebook ou Apple ? Ces comptes n'ont pas de mot de passe. Créez un compte Haier avec une adresse e-mail et un mot de passe, partagez-lui l'appareil dans l'application, puis connectez-vous ici avec celui-ci.",
         "data": {
           "username": "E-mail ou numéro de téléphone",
           "password": "Mot de passe",
@@ -177,7 +177,7 @@
       "reauth_successful": "La clé locale a été mise à jour.",
       "all_configured": "Tous les appareils de ce compte sont déjà ajoutés à Home Assistant.",
       "unknown": "Erreur inattendue — l'annonce de l'appareil n'a pas été comprise.",
-      "no_devices": "Connecté en tant que {username}, mais ce compte Haier ne possède aucun appareil. Si vous vous connectez à l'application avec Google ou Facebook, partagez d'abord l'appareil avec ce compte dans l'application, puis réessayez.",
+      "no_devices": "Connecté en tant que {username}, mais ce compte Haier ne possède aucun appareil. Si vous vous connectez à l'application avec Google, Facebook ou Apple, partagez d'abord l'appareil avec ce compte dans l'application, puis réessayez.",
       "already_in_progress": "Cet appareil est déjà en cours de configuration.",
       "account_no_devices": "Le compte Haier déjà configuré ici ne liste plus aucun appareil. Vérifiez que l'appareil figure toujours dans l'application Haier sous ce compte, puis réessayez.",
       "local_key_shown": "Rien n'a été modifié."

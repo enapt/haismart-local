@@ -583,9 +583,9 @@ def _value_range_from_variants(variants: Any) -> dict | None:
             # readers float() them; keeping one spelling means a test can compare the two sources
             # for equality rather than for equivalence.
             out: dict[str, Any] = {"dataType": data_type}
-            for field in ("minValue", "maxValue", "step"):
-                if step.get(field) is not None:
-                    out[field] = str(step[field])
+            for bound in ("minValue", "maxValue", "step"):
+                if step.get(bound) is not None:
+                    out[bound] = str(step[bound])
             if step.get("unit"):
                 # Not in the account model, and read by nothing -- but it is real information about
                 # the attribute, and discarding it to make the two dicts diff clean would be the

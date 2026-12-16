@@ -21,7 +21,43 @@ keeps its own when it moves between the two sections. Expect the sequence to hav
 
 ## Open items
 
-### 82. Retained accounts — routed to the India centre by the sign-in reply's `identify`, whatever their region; read from the app, not yet seen on a retained account
+### 83. Televisions — a Haier Android TV announces itself on the LAN but answers nothing on 56800; which local channel it offers, if any, is unseen
+
+**2026-12-15, issue #22.** A Haier Android TV on the same account as a working AC: sign-in lists it and
+its key is issued, but TCP 56800 refuses, so setup stops at "Could not reach the appliance on port
+56800". The owner's `ss -tln` on the TV lists 56789, 56790, 5555, 6466/6467 and 8008/8009 (TCP only).
+
+**Those ports belong to the TV's Android platform, not to Haier's protocol.** A TV maker's published
+port sheet for a Google TV (Coocaa, MediaTek 9216) names 56789/56790 `dialserver` (DIAL screen
+projection), 6465–6467 the Android TV remote service and 8008/8009 Cast; 5555 is ADB. The Haier app
+carries neither 56789 nor 56790: its native libraries and bytecode were scanned for both, with 56800
+found as the control.
+
+**What Haier's own documents say a TV is.** The Haier side of a TV is an Android app built on Haier's
+device SDK. The SDK connects out to Haier's gateway and is controlled through it. Haier's guide for
+Android devices lists three ways such a device joins an account. The screen-QR self-bind that its TV
+guide uses is the one documented as not discoverable on the LAN ("联网后uSDK不能发现设备"), and the
+SDK's whole local channel is marked optional. Where the SDK does run one, it is mDNS with CoAP (UDP)
+or Haier's UWT. A UDP listener does not show in `ss -tln`. No port or service name for it is published.
+
+**But this TV does announce itself.** Before the account could list it, the TV's device id (24
+characters, the MAC written twice) reached a setup flow. In this integration that can only come from
+two places: the mDNS `_cae._udp` matcher (the service Haier's app browses for local devices) or a
+UDISCOVERY reply. DHCP discovery could not have produced it, because the TV's MAC prefix belongs to its
+board maker and is not on the manifest's list. Which of the two it was, and what the announcement says,
+is not yet seen.
+
+**What would settle it,** all read-only from the reporter's side: the `_cae._udp` mDNS record (its TXT
+carries the port, `pt`, and the protocol name), the raw UDISCOVERY reply (its port and protocol-name
+fields), and `ss -uln` on the TV. A CoAP or UWT channel on another port would be a new transport here,
+not a fix. No channel at all means the TV is cloud-only to Haier's app as well.
+
+**Meanwhile the TV is reachable locally without Haier.** Home Assistant's own Android TV Remote
+integration uses the 6466/6467 service this TV already runs: pairing by an on-screen code, no ADB. It
+covers power, volume step and mute, playback, app links and any remote key, which is every control in
+Haier's published TV model except an absolute volume level.
+
+### 82. Retained accounts — routed to the India centre by the sign-in reply's `identify`, whatever their region; confirmed by outcome on one retained account, the flag's value not yet seen
 
 **2026-12-14, issue #22 (a wall-split AC, `HSU-19VRA22` / `AAC1TRE01`, in Malaysia, zone 60).** Sign-in
 succeeded, the device list from `uhome-sgp` came back empty with a success code, and `gw-sgp` answered
@@ -58,9 +94,14 @@ the flag was kept has none, and those appliances were found where the zone put t
 **Measured here:** on our own zone-66 account, whose two appliances are on Singapore, the refresh
 reply carries `identify: "1"` and `zoneInfo: "66"`. `uhome-sgp` lists both appliances and `uhome-sea`
 lists none, with and without the `identify` header. So `"1"` is the ordinary value and the header
-changes nothing for an ordinary account. **Not measured:** a retained account's own reply, the value
-it carries, or its appliances being on `-sea`. That is read from the app, not observed. Issue #22's
-reporter can confirm it by signing in once.
+changes nothing for an ordinary account.
+
+**Confirmed by outcome, 2026-12-15:** after updating, issue #22's reporter reports the AC working in
+Home Assistant, and sign-in and key retrieval succeeding for a second appliance on the same account.
+The only routing change between the failing and the working attempts is this rule, so the account is
+retained and its appliances are on the India centre. **Still
+not observed:** the `identify` value such an account's reply carries — the reporter did not post it,
+and nothing here depends on more than "not `"1"`".
 
 **Also from the app, and fixed in the same change:** the sign-in page offers Apple sign-in beside
 Google and Facebook (`socialLoginFn`). An Apple sign-in has no password either, so the setup text and

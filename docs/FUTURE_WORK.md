@@ -133,6 +133,11 @@ integration uses the 6466/6467 service this TV already runs: pairing by an on-sc
 covers power, volume step and mute, playback, app links and any remote key, which is every control in
 Haier's published TV model except an absolute volume level.
 
+**The reporter's outcome (2026-12-17).** The reporter connected the TV through Home Assistant's Android
+Debug Bridge route instead, on the ADB port 5555 that the TV also listed, and closed the issue with the
+air conditioner working. The three read-only checks above were not run. Which local channel Haier's
+side of a TV offers is still unseen, and no one with a Haier TV is testing it.
+
 ### 82. Retained accounts — routed to the India centre by the sign-in reply's `identify`, whatever their region; confirmed by outcome on one retained account, the flag's value not yet seen
 
 **2026-12-14, issue #22 (a wall-split AC, `HSU-19VRA22` / `AAC1TRE01`, in Malaysia, zone 60).** Sign-in

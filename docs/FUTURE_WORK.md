@@ -21,6 +21,49 @@ keeps its own when it moves between the two sections. Expect the sequence to hav
 
 ## Open items
 
+### 84. Heat on a unit whose report carries no heat-capability flag — offered once the unit has been seen heating; a unit never seen heating, with no model, is not offered it
+
+**2026-12-16, issue #23.** A 7.1 kW ducted heat pump (`Conducto Wind AD24M-LM`, module `KZW-W001`, first
+paired with SmartAir2) sends the 117-byte compact-12 report. It was added with a hand-entered key while
+it had no internet access, and the model number given at setup (`AD24`) resolved to no product, so no
+device model was stored. It read as Heat while heating, but Heat was not among the modes it could be
+given. The reporter traced it and patched it locally.
+
+**Why.** Most families state the unit's heat capability in every report (`acType`), and the climate
+entity follows that over any model. Two families publish no such field. compact-12's published
+description has 42 records; its only capability flags (有无) are boost, quiet, display and energy
+saving. The japan-wall configuration names 124 attributes, and none is a cooling type. Without the
+device's model, nothing said whether such a unit can heat, so the entity offered the modes every unit
+has and left Heat out.
+
+**The family cannot answer it either.** Of compact-12's 509 catalogued products, 482 carry a model:
+273 declare heat and 209 do not. A family-wide default would be wrong for one group or the other. (All
+30 japan-wall products declare heat, so a default would be right for that family today; the rule below
+covers it anyway.)
+
+**What ships.** A unit whose report carries no flag, and which reports heat mode, is recorded on its
+entry as able to heat (`heat_seen`). Heat is then offered across mode changes and restarts. Only a
+report decoded by a recognised layout counts, because the record is permanent. Where a report does
+carry the flag, the flag decides and nothing is recorded.
+
+**Found beside it.** An entry that stores no product code at all (the model question skipped) took its
+mode names from the built-in profile of this project's own unit, which is cooling-only. It had no
+name for the heat code, so any heating unit on such an entry read as no mode at all, on every family.
+Such an entry uses the generic profile: every mode the protocol defines, for decoding, with Heat
+offered only on the unit's own evidence.
+
+**Open.**
+* **A unit never seen heating, with no model, is not offered Heat.** Setting heat once from its own
+  remote settles it. A setting where the owner declares the unit a heat pump would remove that step.
+  It was suggested in the issue and not taken: it would be the first capability here taken on the
+  owner's word rather than the unit's or its model's.
+* **The model number cannot be changed after setup.** Re-adding the appliance is the only way to give
+  an entry its model. Three `AD24` compact-12 products are catalogued (`AD24MH1EAA`, `AD24MH1ERT`,
+  `AD24MH2ERT`), all declaring heat. Whether this unit is one of them is not known, and nothing here
+  picks one on its behalf.
+* The reporter's diagnostics have not been seen (offered privately). They would confirm that the
+  report decodes in full on this module, and which fields a ducted unit fills.
+
 ### 83. Televisions — a Haier Android TV announces itself on the LAN but answers nothing on 56800; which local channel it offers, if any, is unseen
 
 **2026-12-15, issue #22.** A Haier Android TV on the same account as a working AC: sign-in lists it and

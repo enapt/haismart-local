@@ -315,14 +315,20 @@ class HaismartClimate(HaismartEntity, ClimateEntity):
     def hvac_modes(self) -> list[HVACMode]:
         """The profile's modes, corrected by what the unit says about itself.
 
-        The unit reports its own heat capability in every status frame, which is better evidence
+        Most units report their own heat capability in every status frame, which is better evidence
         than any model: it needs no cloud lookup, it is right for a model we have never seen, and it
         cannot disagree with the hardware. So it may both *remove* Heat from a profile that lists it
         generically -- avoiding a button that does nothing -- and *add* it for a reverse-cycle unit
         whose profile is only the generic fallback, provided the profile can encode the mode.
+
+        Two report families carry no such flag (compact-12, japan-wall). There the unit having been
+        seen in heat mode is the same evidence from the other direction, and is kept on the entry
+        (`coordinator.heat_seen`), so Heat stays on offer once the unit has moved to another mode.
         """
         modes = list(self._attr_hvac_modes)
         capable = self._state.get("heat_capable")
+        if capable is None and self.coordinator.heat_seen:
+            capable = True
         if capable is None:
             return modes
         if not capable:

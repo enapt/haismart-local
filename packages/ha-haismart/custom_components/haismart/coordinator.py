@@ -153,6 +153,7 @@ from .const import (
     CONF_DEVICE_TYPE,
     CONF_DIGITAL_MODEL,
     CONF_GATEWAY_USERNAME,
+    CONF_HEAT_SEEN,
     CONF_HOST,
     CONF_IDENTIFY,
     CONF_LAUNDRY_CONTROLS,
@@ -202,6 +203,10 @@ GATEWAY_TIMEOUT = 8.0
 _SHADOW_REFRESH_TIMEOUT = 10.0
 
 _LOGGER = logging.getLogger(__name__)
+
+#: ``operationMode``'s heat code, in the STD space every family decodes into
+#: (``models.STD_OPERATION_MODE``).
+_STD_HEAT = "4"
 
 #: Distinct frame kinds kept per entry before further new kinds are only counted. Real sessions
 #: carry a handful; the cap only guards the diagnostics file against a misbehaving stream.
@@ -610,8 +615,13 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # source answered, else 'agree' / 'differ' / 'identity-mismatch'. Diagnostics only.
         self.model_rules_agreement: str | None = _rule_agreement(entry)
         self.digital_model: dict[str, Any] | None = _load_digital_model(entry)
+        # From the code the entry STORES, never the fallback above. That fallback is this project's
+        # own unit, which is cooling-only, so its profile has no name for the heat code: an entry
+        # that never learned a code read every heating unit as no mode at all, and could not be
+        # offered Heat. With no code the generic profile applies -- every mode the protocol
+        # defines, for decoding, with Heat offered only on the unit's own evidence (`hvac_modes`).
         self.profile: AttributeProfile = _build_profile(
-            entry, self.product_code, self.digital_model
+            entry, entry.data.get(CONF_PRODUCT_CODE) or "", self.digital_model
         )
         self.model_codes: dict[str, set[int]] = _model_authorized_codes(self.digital_model)
         self.localkey_version: int | None = entry.data.get(CONF_LOCALKEY_VERSION)
@@ -785,6 +795,7 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             raise
         self._held_cycles = 0
         self._outage_since = None     # the key decrypted a report, so no rotation is unhealed
+        self._remember_heat_seen(state)
         return state
 
     @callback
@@ -2580,6 +2591,35 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     f"{', '.join(refused)}, so this control has been withdrawn"
                 ),
             },
+        )
+
+    @property
+    def heat_seen(self) -> bool:
+        """Whether this unit has reported heat mode. See :data:`CONF_HEAT_SEEN`."""
+        return bool(self.config_entry.data.get(CONF_HEAT_SEEN))
+
+    def _remember_heat_seen(self, state: Mapping[str, Any]) -> None:
+        """Record that the unit reported heat mode, where its report states no heat capability.
+
+        Only a report decoded by a recognised layout counts. A partial decode takes the mode from
+        where the classic family keeps it, which on an unrecognised report can be any byte at all --
+        and this is recorded for good. Where the report does carry the flag, the flag decides and
+        nothing is recorded.
+        """
+        if (
+            self.heat_seen
+            or state.get("operation_mode") != _STD_HEAT
+            or state.get("heat_capable") is not None
+            or state.get("partial")
+            or self.known_not_air_conditioner
+        ):
+            return
+        _LOGGER.info(
+            "%s reported heat mode; its report carries no heat-capability flag, so Heat is offered "
+            "from now on", self.config_entry.title,
+        )
+        self.hass.config_entries.async_update_entry(
+            self.config_entry, data={**self.config_entry.data, CONF_HEAT_SEEN: True}
         )
 
     @property

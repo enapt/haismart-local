@@ -64,7 +64,7 @@ fine.
 | hOn (mostly Europe) | ❌ No — these modules don't open port 56800 at all | [Andre0512/hon](https://github.com/Andre0512/hon) |
 | Haier 智家 (mainland China) | ❌ No — different cloud | [banto6/haier](https://github.com/banto6/haier) |
 | SmartHQ (US / GE Appliances) | ❌ No — different platform entirely | — |
-| SmartAir2 / Smart Clima (older units) | ❌ No — same port, older unencrypted protocol | [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner) |
+| SmartAir2 / Smart Clima (older units) | ⚠️ Mostly not — most use the same port with an older, unencrypted protocol; some work here, see [DEVICES.md](DEVICES.md#older-smartair2-units) | [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner) |
 
 **Quick check:** if `nc -z <your-appliance-ip> 56800` succeeds, the local protocol is listening.
 

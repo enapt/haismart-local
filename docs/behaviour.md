@@ -22,6 +22,13 @@ accepts (in whole degrees from 16 °C, which is what the unit's command carries)
 vanes can hold, and the rules saying which settings it ignores in which
 state. A heat pump gets Heat and a cooling-only unit does not, with no list to maintain.
 
+Most units also say in every report whether they can heat, so this works even without the model.
+Two report families do not: the 117-byte compact-12 and the Japanese wall units. compact-12 has heat
+pumps and cooling-only units alike, so knowing the family does not answer it. On a unit of either
+family with no model (one added with a hand-entered key whose model number did not resolve), Heat is
+offered once the unit has been seen in heat mode, set from its own remote or any other controller.
+That is remembered, so Heat stays on offer after the unit changes mode and after a restart.
+
 A model describes every function its *product line* might have, and marks the ones a given unit
 lacks. Those are left out, so you get controls that drive something and readings that mean
 something, rather than buttons that do nothing.

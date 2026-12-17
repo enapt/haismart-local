@@ -24,7 +24,7 @@
 | hOn (ส่วนใหญ่ในยุโรป) | ❌ ไม่ — โมดูลเหล่านี้ไม่เปิดพอร์ต 56800 เลย | [Andre0512/hon](https://github.com/Andre0512/hon) |
 | Haier 智家 (จีนแผ่นดินใหญ่) | ❌ ไม่ — คนละคลาวด์ | [banto6/haier](https://github.com/banto6/haier) |
 | SmartHQ (สหรัฐฯ / GE Appliances) | ❌ ไม่ — คนละแพลตฟอร์มโดยสิ้นเชิง | — |
-| SmartAir2 / Smart Clima (รุ่นเก่า) | ❌ ไม่ — พอร์ตเดียวกัน แต่เป็นโปรโตคอลเก่าที่ไม่เข้ารหัส | [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner) |
+| SmartAir2 / Smart Clima (รุ่นเก่า) | ⚠️ ส่วนใหญ่ไม่ — ส่วนใหญ่ใช้พอร์ตเดียวกันแต่เป็นโปรโตคอลเก่าที่ไม่เข้ารหัส บางเครื่องใช้ได้ที่นี่ ดู [DEVICES.md](../../DEVICES.md#older-smartair2-units) | [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner) |
 
 **ตรวจสอบอย่างรวดเร็ว:** ถ้า `nc -z <ไอพีของเครื่อง> 56800` สำเร็จ แสดงว่าโปรโตคอลภายในเปิดอยู่
 

@@ -66,6 +66,7 @@ table without anyone here owning one.
 | `AACRL2E00` | PRO X INV-42/3PH | 125-byte classic | ✅ | `deviceType 0201201d`, OUI `24:E8:CE`. Reverse-cycle wall-mounted split; the reference unit for heat support. |
 | `AAC1UKZ01` | HSU-24VRRA03TF | 127-byte classic | ❌ | `deviceType 0201203a`, OUI `AC:B7:22`. Cooling-only. The original unit this project was written for. |
 | `AL00MU00V` | HSU-12HFMF/013WUSDC(W) | 117-byte compact-12 | ✅ | OUI `04:E2:29`. A **different wire family** — all attributes (sensors included) are packed into one word array. Reading and control both confirmed on real hardware. |
+| — | Conducto Wind AD24M-LM | 117-byte compact-12 | ✅ | A 7.1 kW ducted heat pump on a `KZW-W001` module, first paired with SmartAir2, added with a hand-entered key and no account. Its model number is not in the catalogue, so it has no published model here. **Reading and control confirmed on hardware by the reporter, Heat included.** This family's report does not say whether a unit can heat, so on a unit with no model, Heat is offered once the unit has been seen heating. See [Behaviour](docs/behaviour.md#your-unit-describes-itself). |
 | `AAD180E00` | HSU-12KCROC(IN)-R32 | 165-byte extended-36 | ✅ | `deviceType 02012036`. The classic bit map **displaced by 19 words**: the report carries a voice/media block first, so the climate attributes start at word 20. **Confirmed on hardware by the reporter**: reading and full control — temperature, modes, fan speed, health, display light. |
 | `AAD933E00` | HS-25VRB03 | 175-byte extended-36 | ❌ | Module `MK-QTWiFi3.1S`, firmware `e.4.3.00` / `R_6.0.01`, Malaysia. The extended-36 map with five further words of counters on the end. **Confirmed on hardware by the reporter**: reading and full control — power, mode, temperature, fan speed, both swings, no snap-back. Its report carries **live power in watts**, which no other family here reports directly, plus a working **cumulative energy total in watt-hours** — the only unit here with both, so it feeds the Energy dashboard with no helper — and it publishes both vanes' positions. **Self-clean is confirmed on hardware**: the button starts a cycle and the unit's own panel shows `CL`. |
 | `AD0P34E00` | HW-10VCQ33-W | 109-byte window unit | ❌ | A window air conditioner (class `3912`). Its Model ID resembles no published model closely enough to inherit an offset, so its report is tried against every offset in use and picks the classic map for itself; the report is eight words long and carries **no outdoor probe**. Cooling-only, with no fan-only mode and no swing — its model marks the vane as hardware it lacks, and the remote confirms it. Its energy-saving mode is a mode code of its own, reached through the **eco preset** and shown as Cool. **Confirmed on hardware by the reporter**: setpoint and fan speed hold after a write, corroborated by the unit's own report. |
@@ -149,10 +150,14 @@ be fixed here. Use [Andre0512/hon](https://github.com/Andre0512/hon) instead.
 
 ## Older SmartAir2 units
 
-Units pairing with **SmartAir2 / Smart Clima** use the same port with an older, unencrypted variant
-that has no local key. They are not supported here; see
+Many units pairing with **SmartAir2 / Smart Clima** use the same port with an older, unencrypted
+variant that has no local key. Those are not supported here; see
 [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner),
 which lists `AS09QS2ERA-W`, `AD35S2SS1FA`, `HSU-07HT103/R2`, `AS50S2SD1FA-CL` and others as working.
+
+Not every SmartAir2 unit is one of them. A ducted unit on a `KZW-W001` module, first paired with
+SmartAir2, answers here with a local key and reads and controls as the 117-byte compact-12 family
+(the table above). If yours pairs with SmartAir2, try it here before looking elsewhere.
 
 Worth noting from that project: module `KZW-W002` firmware `e_2.3.12` works while `2.5.14` does not
 — a concrete example of firmware mattering more than the model number.

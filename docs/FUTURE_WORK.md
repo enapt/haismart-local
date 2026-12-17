@@ -21,7 +21,7 @@ keeps its own when it moves between the two sections. Expect the sequence to hav
 
 ## Open items
 
-### 84. Heat on a unit whose report carries no heat-capability flag — offered once the unit has been seen heating; a unit never seen heating, with no model, is not offered it
+### 84. Heat on a unit with no model of its own — offered once the unit has been seen in heat mode; never on the heat-capability bit alone
 
 **2026-12-16, issue #23.** A 7.1 kW ducted heat pump (`Conducto Wind AD24M-LM`, module `KZW-W001`, first
 paired with SmartAir2) sends the 117-byte compact-12 report. It was added with a hand-entered key while
@@ -29,70 +29,98 @@ it had no internet access, and the model number given at setup (`AD24`) resolved
 device model was stored. It read as Heat while heating, but Heat was not among the modes it could be
 given. The reporter traced it and patched it locally.
 
-**Why.** Most families state the unit's heat capability in every report (`acType`), and the climate
-entity follows that over any model. Two families publish no such field. compact-12's published
-description has 42 records; its only capability flags (有无) are boost, quiet, display and energy
-saving. The japan-wall configuration names 124 attributes, and none is a cooling type. Without the
-device's model, nothing said whether such a unit can heat, so the entity offered the modes every unit
-has and left Heat out.
+**Why.** Without the device's model, only the report could vouch for Heat, and the reports answer only
+part of it.
 
-**The family cannot answer it either.** Of compact-12's 509 catalogued products, 482 carry a model:
-273 declare heat and 209 do not. A family-wide default would be wrong for one group or the other. (All
-30 japan-wall products declare heat, so a default would be right for that family today; the rule below
-covers it anyway.)
+* **compact-12 and japan-wall carry no heat-capability bit at all.** compact-12's published description
+  has 42 records, and its only capability flags (有无) are boost, quiet, display and energy saving.
+  japan-wall's two configurations name 124 and 126 attributes, and none is a cooling type.
+* **compact-12 is mixed.** It has 509 products in the catalogue. Of the 482 that carry a model, 273
+  declare heat and 209 do not, so a family-wide default would be wrong for one group or the other. All
+  30 japan-wall products declare heat.
+* **Where the bit exists (`acType`), it is evidence in one direction only.** A cooling-only unit sets
+  it. A clear bit is also what a report reads where nothing writes the bit, and one cooling-only
+  product reads it clear. That product is `AAD180E00`, an HSU-12KCROC(IN): its own model lists no heat
+  mode, and both reports on record (issue #5 and a second owner's) leave the bit clear. The earlier
+  reading of issue #5 as a heat pump came from the generic decode table, not from the unit's model.
 
-**What ships.** A unit whose report carries no flag, and which reports heat mode, is recorded on its
-entry as able to heat (`heat_seen`). Heat is then offered across mode changes and restarts. Only a
-report decoded by a recognised layout counts, because the record is permanent. Where a report does
-carry the flag, the flag decides and nothing is recorded.
+**What ships.**
+* **On a unit with no model, Heat is offered once the unit has reported heat mode.** This applies
+  whether its report has a clear bit or no bit. The fact is recorded on the entry (`heat_seen`), so Heat
+  stays on offer across mode changes and restarts. Re-adding the appliance clears it.
+* **A set bit always rules Heat out**, even against a model that lists it.
+* **A clear bit alone offers nothing.**
+* **Only full decodes count.** A partial decode of an unrecognised report records nothing, because
+  the record is permanent. A command's answer counts like a poll, since both are the unit's own report.
+* **Home Assistant refuses a mode the entity is not offering,** on every version, and nothing is
+  recorded where the device's own model decides. Together those keep its own command from becoming
+  the evidence.
 
-**Found beside it.** An entry that stores no product code at all (the model question skipped) took its
-mode names from the built-in profile of this project's own unit, which is cooling-only. It had no
-name for the heat code, so any heating unit on such an entry read as no mode at all, on every family.
-The same happened where the stored code is one the appliance's own identifier contradicts, which is
-what early setups stored for appliances that declared no code. Such a code already did not choose the
-rules; it does not choose the profile either. Both cases use the generic profile: every mode the
-protocol defines, for decoding, with Heat offered only on the unit's own evidence.
+**Found beside it.**
+* **Entries with no product code.** An entry that stores no product code at all (the model question
+  skipped) took its mode names from the built-in profile of this project's own unit, which is
+  cooling-only. It had no name for the heat code, so any heating unit on such an entry read as no mode
+  at all.
+* **Contradicted product codes.** The same happened where the stored code is one the appliance's own
+  identifier contradicts, which is what early setups stored for appliances that declared no code. Such
+  a code already did not choose the rules, and it does not choose the profile either. That includes
+  an identifier the unit announces on its first poll.
+* **The fix.** Both cases use the generic profile: every mode the protocol defines, for decoding, with
+  Heat offered only as above. Diagnostics name the code that chose the profile, and whether its mode
+  list is a capability list.
 
 **Tested** on reports built here and on a real compact-12 report (issue #4's, with its mode word set
-to heat): it decodes by its own layout, carries no capability flag, is recorded, and offers Heat.
+to heat): it decodes by its own layout, carries no capability bit, is recorded, and offers Heat. Each
+guard above has a test that fails without it.
 
 **Open.**
-* **A unit never seen heating, with no model, is not offered Heat.** Setting heat once from its own
-  remote settles it. A setting where the owner declares the unit a heat pump would remove that step.
-  It was suggested in the issue and not taken: it would be the first capability here taken on the
-  owner's word rather than the unit's or its model's.
+* **A unit with no model that has never been seen in heat mode is not offered Heat.** Setting heat
+  once from its own remote settles it. A setting where the owner declares the unit a heat pump would
+  remove that step. The issue suggested it and it was not taken: it would be the first capability taken
+  on the owner's word alone, with neither the unit nor a model behind it.
+* **The same applies to a heat pump with no model on a family that carries the bit.** It is offered
+  Heat once seen in heat mode, not before.
+* **A stored product code that nothing contradicts keeps that product's mode list,** even when the
+  unit reports a mode the list lacks. That case is an early setup that filled in a code, on an entry
+  that has never learned the unit's identifier because the unit does not answer discovery.
 * **The model number cannot be changed after setup.** Re-adding the appliance is the only way to give
   an entry its model. Three `AD24` compact-12 products are catalogued (`AD24MH1EAA`, `AD24MH1ERT`,
   `AD24MH2ERT`), all declaring heat. Whether this unit is one of them is not known, and nothing here
   picks one on its behalf.
-* The reporter's diagnostics have not been seen (offered privately). They would confirm that the
+* **This module sends its identifier as text.** The discovery reply's identifier field holds the
+  family id as ASCII characters, where the modules seen before hold it as packed digits. Stored as the
+  hex of those bytes, it reads `3030…3130` and names no class. Nothing this unit uses depends on it:
+  its 117-byte report selects compact-12 by length alone, and the family id itself names no appliance
+  class either. Reading the field as text where it is text is not done yet.
+* **The reporter's diagnostics have not been seen** (offered privately). They would confirm that the
   report decodes in full on this module, and which fields a ducted unit fills.
 
-### 83. Televisions — a Haier Android TV announces itself on the LAN but answers nothing on 56800; which local channel it offers, if any, is unseen
+### 83. Televisions — a Haier Android TV makes itself known on the LAN but answers nothing on 56800; which local channel it offers, if any, is unseen
 
 **2026-12-15, issue #22.** A Haier Android TV on the same account as a working AC: sign-in lists it and
 its key is issued, but TCP 56800 refuses, so setup stops at "Could not reach the appliance on port
 56800". The owner's `ss -tln` on the TV lists 56789, 56790, 5555, 6466/6467 and 8008/8009 (TCP only).
 
-**Those ports belong to the TV's Android platform, not to Haier's protocol.** A TV maker's published
-port sheet for a Google TV (Coocaa, MediaTek 9216) names 56789/56790 `dialserver` (DIAL screen
-projection), 6465–6467 the Android TV remote service and 8008/8009 Cast; 5555 is ADB. The Haier app
-carries neither 56789 nor 56790: its native libraries and bytecode were scanned for both, with 56800
-found as the control.
+**Those ports match the TV's Android platform, not Haier's protocol.** Another TV maker's published
+port sheet for a Google TV (Coocaa, MediaTek 9216) names 56789/56790 `dialserver` (DIAL, which launches
+an app on the TV from a phone), 6465–6467 the Android TV remote service and 8008/8009 Cast; 5555 is
+ADB. A scan of the Haier app's native libraries and bytecode found neither 56789 nor 56790, with 56800
+found as the control. A port the app builds at runtime or reads from configuration would not show to
+that scan.
 
 **What Haier's own documents say a TV is.** The Haier side of a TV is an Android app built on Haier's
 device SDK. The SDK connects out to Haier's gateway and is controlled through it. Haier's guide for
 Android devices lists three ways such a device joins an account. The screen-QR self-bind that its TV
 guide uses is the one documented as not discoverable on the LAN ("联网后uSDK不能发现设备"), and the
 SDK's whole local channel is marked optional. Where the SDK does run one, it is mDNS with CoAP (UDP)
-or Haier's UWT. A UDP listener does not show in `ss -tln`. No port or service name for it is published.
+or Haier's UWT. A UDP listener does not show in `ss -tln`. Haier's documents give no port or service
+name for it; the app itself browses `_cae._udp` (below).
 
-**But this TV does announce itself.** Before the account could list it, the TV's device id (24
-characters, the MAC written twice) reached a setup flow. In this integration that can only come from
-two places: the mDNS `_cae._udp` matcher (the service Haier's app browses for local devices) or a
-UDISCOVERY reply. DHCP discovery could not have produced it, because the TV's MAC prefix belongs to its
-board maker and is not on the manifest's list. Which of the two it was, and what the announcement says,
+**But this TV does make itself known.** Before the account could list it, the TV's device id (24
+characters, the MAC written twice) reached a setup flow. Unless it was typed into the manual form, that
+can only have come from two places in this integration: the mDNS `_cae._udp` matcher (the service
+Haier's app browses for local devices) or a UDISCOVERY reply. DHCP discovery could not have produced
+it: that step builds a 12-character id from one MAC. Which of the two it was, and what the TV sent,
 is not yet seen.
 
 **What would settle it,** all read-only from the reporter's side: the `_cae._udp` mDNS record (its TXT

@@ -336,6 +336,22 @@ def _load_digital_model(entry: HaismartConfigEntry) -> dict[str, Any] | None:
     return with_rules(filled, entry.data.get(CONF_UPLUS_ID))
 
 
+def _profile_code(entry: HaismartConfigEntry) -> str:
+    """The product code that may choose this entry's built-in profile; ``""`` for the generic one.
+
+    The code the entry STORES -- never `DEFAULT_PRODUCT_CODE` -- and not even that where the
+    appliance's own identifier contradicts it, as it does for the codes early setups filled in on
+    an appliance's behalf (`_shipped_rules` stops such a code choosing the rules for the same
+    reason). The fallback is this project's own unit, which is cooling-only, so its profile has no
+    name for the heat code: a heating unit read as no mode at all and could not be offered Heat.
+    With no usable code the generic profile applies -- every mode the protocol defines, for
+    decoding, with Heat offered only on the unit's own evidence (`climate.hvac_modes`).
+    """
+    if _contradicted_product_code(entry) is not None:
+        return ""
+    return entry.data.get(CONF_PRODUCT_CODE) or ""
+
+
 def _contradicted_product_code(entry: HaismartConfigEntry) -> str | None:
     """The uPlusId the stored product code publishes, when the appliance reports a different one.
 
@@ -615,18 +631,13 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # source answered, else 'agree' / 'differ' / 'identity-mismatch'. Diagnostics only.
         self.model_rules_agreement: str | None = _rule_agreement(entry)
         self.digital_model: dict[str, Any] | None = _load_digital_model(entry)
-        # From the code the entry STORES, never the fallback above -- and not even that where the
-        # appliance's own identifier contradicts it, as it does for the codes early setups filled
-        # in on its behalf (`_shipped_rules` stops such a code choosing the rules for the same
-        # reason). The fallback is this project's own unit, which is cooling-only, so its profile
-        # has no name for the heat code: a heating unit read as no mode at all and could not be
-        # offered Heat. With no usable code the generic profile applies -- every mode the protocol
-        # defines, for decoding, with Heat offered only on the unit's own evidence (`hvac_modes`).
-        profile_code = (
-            "" if _contradicted_product_code(entry) is not None
-            else entry.data.get(CONF_PRODUCT_CODE) or ""
+        #: The code that chose the built-in profile, ``""`` for the generic one -- see
+        #: `_profile_code`. Diagnostics report it beside the profile, since `product_code` above
+        #: can be a fallback that chose nothing.
+        self.profile_code: str = _profile_code(entry)
+        self.profile: AttributeProfile = _build_profile(
+            entry, self.profile_code, self.digital_model
         )
-        self.profile: AttributeProfile = _build_profile(entry, profile_code, self.digital_model)
         self.model_codes: dict[str, set[int]] = _model_authorized_codes(self.digital_model)
         self.localkey_version: int | None = entry.data.get(CONF_LOCALKEY_VERSION)
         self.last_raw_status: bytes | None = None
@@ -812,6 +823,8 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         self._held_cycles = 0
         self._held_since = 0.0
+        # A command's answer is the unit's own report, so it is as good evidence as a poll's.
+        self._remember_heat_seen(data)
         super().async_set_updated_data(data)
 
     def _held_status(self, err: UpdateFailed) -> dict[str, Any] | None:
@@ -1447,6 +1460,12 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.config_entry,
             data={**self.config_entry.data, CONF_UPLUS_ID: info.uplus_id},
         )
+        # The identifier can contradict the stored product code, which then stops choosing the
+        # profile. At once, not at the next restart: this runs ahead of the first report's decode,
+        # and that first reading is what the entities are built from.
+        if (code := _profile_code(self.config_entry)) != self.profile_code:
+            self.profile_code = code
+            self.profile = _build_profile(self.config_entry, code, self.digital_model)
 
     @property
     def appliance_kind(self) -> ApplianceKind:
@@ -2603,24 +2622,27 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return bool(self.config_entry.data.get(CONF_HEAT_SEEN))
 
     def _remember_heat_seen(self, state: Mapping[str, Any]) -> None:
-        """Record that the unit reported heat mode, where its report states no heat capability.
+        """Record that the unit reported heat mode. See :data:`CONF_HEAT_SEEN`.
 
-        Only a report decoded by a recognised layout counts. A partial decode takes the mode from
-        where the classic family keeps it, which on an unrecognised report can be any byte at all --
-        and this is recorded for good. Where the report does carry the flag, the flag decides and
-        nothing is recorded.
+        Not from a partial decode: that takes the mode from where the classic family keeps it, which
+        on an unrecognised report can be any byte at all -- and this is recorded for good. Not where
+        the report's own bit says the unit is cooling-only: that bit decides. Not where the profile
+        is the device's own model: the model decides there, and Heat is selectable from here, so the
+        record could otherwise be our own command. Recorded where the bit is clear as much as where
+        there is none, because a clear bit is no evidence of heat (see `climate.hvac_modes`), so
+        this is what offers Heat there too.
         """
         if (
             self.heat_seen
+            or self.profile.modes_authoritative
             or state.get("operation_mode") != _STD_HEAT
-            or state.get("heat_capable") is not None
+            or state.get("heat_capable") is False
             or state.get("partial")
             or self.known_not_air_conditioner
         ):
             return
         _LOGGER.info(
-            "%s reported heat mode; its report carries no heat-capability flag, so Heat is offered "
-            "from now on", self.config_entry.title,
+            "%s reported heat mode, so Heat is offered from now on", self.config_entry.title,
         )
         self.hass.config_entries.async_update_entry(
             self.config_entry, data={**self.config_entry.data, CONF_HEAT_SEEN: True}

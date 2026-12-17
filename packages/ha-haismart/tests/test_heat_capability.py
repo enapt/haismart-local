@@ -1,20 +1,20 @@
-"""Heat on a unit whose report carries no heat-capability flag (issue #23).
+"""Heat on a unit with no model of its own (issue #23).
 
-Most report families state the unit's heat capability in every status frame (`acType`), and the
-climate entity follows it. Two do not: compact-12 and japan-wall publish no such field. Without the
-device's own model -- an entry added with a hand-entered key, whose model number did not resolve --
-nothing said whether the unit can heat, so Heat was never offered, even while the unit was heating.
+Without the device's model -- an entry added with a hand-entered key whose model question was
+skipped or did not resolve -- nothing vouched for Heat, so it was never offered, even while the
+unit was heating. The report's heat-capability bit (`acType`) cannot fill the gap: it is evidence
+in one direction only (set = cooling-only), and compact-12 and japan-wall carry none at all.
+compact-12 is a mixed family (of its catalogued products with a model, 273 heat and 209 do not),
+so a family-wide default is wrong for one group or the other.
 
-compact-12 is a mixed family (273 of its 482 catalogued products heat, 209 do not), so a family-wide
-default is wrong for one or the other. What settles it is the unit itself: a unit that reports it is
-in heat mode can heat. That is recorded on the entry, so Heat stays offered after the unit moves to
-another mode and after a restart.
+What settles it is the unit itself: one that reports it is in heat mode can heat. That is recorded
+on the entry, so Heat stays offered after the unit moves to another mode and after a restart.
 """
 from __future__ import annotations
 
 from conftest import make_compact12_frame
+from ha_compat import MockConfigEntry
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.haismart.const import (
     CONF_DEVICE_ID,
@@ -31,11 +31,12 @@ _HEAT_EPP = 2   # compact-12's own code for heat (its stdCode:eppValue table: ST
 _COOL_EPP = 1
 
 
-def _entry(**data) -> MockConfigEntry:
+def _entry(options: dict | None = None, **data) -> MockConfigEntry:
     # A hand-made entry: no account, no digital model, and a model number that resolved to no
     # product -- kept verbatim, which is what the config flow does with an unrecognised answer.
     return MockConfigEntry(
         domain=DOMAIN,
+        options=options or {},
         title="Ducted AC",
         unique_id="A1B2C3D4E5F6",
         data={
@@ -114,6 +115,9 @@ async def test_heat_can_then_be_selected_and_reaches_the_wire(
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
 
+    # Offered first: an older Home Assistant only warns about a mode the entity does not list, so
+    # the call below would go through either way and would prove nothing on its own.
+    assert "heat" in hass.states.get(CLIMATE).attributes["hvac_modes"]
     await hass.services.async_call(
         "climate", "set_hvac_mode", {"entity_id": CLIMATE, "hvac_mode": "heat"}, blocking=True
     )
@@ -229,3 +233,182 @@ async def test_a_code_the_appliance_contradicts_does_not_choose_its_profile(
     climate = hass.states.get(CLIMATE)
     assert climate.state == "heat"
     assert "heat" in climate.attributes["hvac_modes"]
+
+
+async def test_an_identifier_learned_from_the_unit_also_retires_a_contradicted_code(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    """The same early setups stored no identifier either, so nothing could contradict the code --
+    until the unit announces its own, which it does on the first poll. The profile has to follow
+    that at once, not at the next restart: the first reading is the one the entity is built from."""
+    from haismart_hrdp.udiscovery import DeviceInfo
+
+    mock_uss.cloud.return_value = DeviceInfo(
+        device_id="A1B2C3D4E5F6", host="192.168.1.50", port=56800,
+        uplus_id="00000000000000008080000000041410",
+    )
+    mock_uss.read.return_value = [_in_heat(_ISSUE4_COOL)]
+    entry = await _setup(hass, _entry(**{CONF_PRODUCT_CODE: "AAC1UKZ01"}))
+
+    assert entry.data[CONF_UPLUS_ID] == "00000000000000008080000000041410"
+    climate = hass.states.get(CLIMATE)
+    assert climate.state == "heat"
+    assert "heat" in climate.attributes["hvac_modes"]
+
+
+# --- the heat-capability bit is evidence in ONE direction only ------------------------------------
+# A cooling-only unit sets it; a heat pump leaves it clear -- and so does a unit whose report has
+# the bit at a place nothing writes. Issue #5's and a Discord user's HSU-12KCROC(IN) (product
+# AAD180E00) both read it clear, and that product's own model lists no heat. So a clear bit takes
+# Heat away from nothing and adds it to nothing; what adds it, without a model, is the unit having
+# been seen in heat mode.
+
+async def test_a_clear_heat_bit_alone_does_not_offer_heat(hass: HomeAssistant, mock_uss) -> None:
+    from conftest import make_extended36_frame
+
+    mock_uss.read.return_value = [make_extended36_frame(mode_code=1)]
+    entry = await _setup(hass, _entry(**{CONF_PRODUCT_CODE: "AD24"}))
+
+    assert entry.runtime_data.data["heat_capable"] is True     # the bit is clear
+    assert "heat" not in hass.states.get(CLIMATE).attributes["hvac_modes"]
+
+
+async def test_a_unit_with_the_bit_clear_seen_in_heat_mode_is_offered_heat(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    from conftest import make_extended36_frame
+
+    mock_uss.read.return_value = [make_extended36_frame(mode_code=4)]
+    entry = await _setup(hass, _entry(**{CONF_PRODUCT_CODE: "AD24"}))
+
+    assert entry.runtime_data.heat_seen
+    climate = hass.states.get(CLIMATE)
+    assert climate.state == "heat"
+    assert "heat" in climate.attributes["hvac_modes"]
+
+
+async def test_a_mode_the_entity_does_not_offer_is_refused_before_anything_is_sent(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    """Newer Home Assistant refuses it for us; an older one only warns and passes it on. Refused
+    here on every version -- and that matters beyond tidiness: a unit seen in heat mode is the
+    evidence Heat rests on, so Home Assistant's own command must never be what put it there."""
+    import pytest
+    from homeassistant.components.climate import HVACMode
+    from homeassistant.exceptions import ServiceValidationError
+
+    mock_uss.read.return_value = [_report(_COOL_EPP)]
+    await _setup(hass, _entry(**{CONF_PRODUCT_CODE: "AD24"}))
+    assert "heat" not in hass.states.get(CLIMATE).attributes["hvac_modes"]
+
+    for service, data in (
+        ("set_hvac_mode", {"hvac_mode": "heat"}),
+        ("set_temperature", {"temperature": 24, "hvac_mode": "heat"}),
+    ):
+        with pytest.raises(ServiceValidationError):
+            await hass.services.async_call(
+                "climate", service, {"entity_id": CLIMATE, **data}, blocking=True
+            )
+    # A newer core refuses the service call itself, before the entity is reached -- so ask the
+    # entity directly too: its own check is the one an older core relies on.
+    entity = hass.data["climate"].get_entity(CLIMATE)
+    with pytest.raises(ServiceValidationError):
+        entity._hvac_mode_changes(HVACMode.HEAT)
+    assert mock_uss.send.await_count == 0
+
+
+async def test_heat_reported_in_a_command_s_echo_is_recorded(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    """The unit put into heat at its own remote, then given a setpoint from here before the next
+    poll: the answer to that command is the unit's own report, and it says heat."""
+    mock_uss.read.return_value = [_report(_COOL_EPP)]
+    entry = await _setup(hass, _entry(**{CONF_PRODUCT_CODE: "AD24"}))
+    assert not entry.runtime_data.heat_seen
+
+    heating = _report(_HEAT_EPP)
+    mock_uss.send.baseline = heating
+    mock_uss.send.return_value = [heating]
+    await hass.services.async_call(
+        "climate", "set_temperature", {"entity_id": CLIMATE, "temperature": 23}, blocking=True
+    )
+
+    assert entry.runtime_data.heat_seen
+    assert "heat" in hass.states.get(CLIMATE).attributes["hvac_modes"]
+
+
+async def test_an_appliance_known_not_to_be_an_ac_records_nothing(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    """Its owner said it is not an air conditioner: whatever its report reads as, no AC
+    capability is learned from it."""
+    from custom_components.haismart.const import CONF_APPLIANCE_KIND, KIND_NOT_AIR_CONDITIONER
+
+    mock_uss.read.return_value = [_report(_HEAT_EPP)]
+    entry = await _setup(hass, _entry(
+        options={CONF_APPLIANCE_KIND: KIND_NOT_AIR_CONDITIONER}, **{CONF_PRODUCT_CODE: "AD24"},
+    ))
+
+    assert entry.runtime_data.known_not_air_conditioner
+    assert not entry.runtime_data.heat_seen
+
+
+async def test_diagnostics_name_the_code_that_chose_the_profile(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    """A fallback code chose nothing, so it must not stand beside the profile as if it had --
+    least of all beside a generic one listing a heat code that product does not have."""
+    from custom_components.haismart.diagnostics import async_get_config_entry_diagnostics
+
+    mock_uss.read.return_value = [_report(_COOL_EPP)]
+    entry = await _setup(hass, _entry())
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+
+    assert diag["profile"]["product_code"] is None
+    assert diag["profile"]["modes_authoritative"] is False
+
+
+async def test_the_reporter_s_own_entry_is_offered_heat_once_seen_in_heat(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    """The entry exactly as issue #23 describes it: the model number given at setup, no model, and
+    the identifier the unit's discovery reply gave -- its module sends the family id as TEXT, so
+    the hex of its bytes spells the id in ASCII (``30`` = "0") rather than being the id."""
+    uplus_as_text_hex = b"00000000000000008080000000041410".hex()
+    assert uplus_as_text_hex.startswith("3030") and uplus_as_text_hex.endswith("3130")
+
+    mock_uss.read.return_value = [_in_heat(_ISSUE4_COOL)]
+    entry = await _setup(hass, _entry(**{
+        CONF_PRODUCT_CODE: "AD24", CONF_UPLUS_ID: uplus_as_text_hex,
+    }))
+
+    climate = hass.states.get(CLIMATE)
+    assert climate.state == "heat"
+    assert "heat" in climate.attributes["hvac_modes"]
+    assert entry.runtime_data.heat_seen
+
+
+async def test_heat_chosen_here_on_a_unit_whose_model_offers_it_records_nothing(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    """The model already vouches for Heat, so there is nothing to learn -- and Heat selected from
+    Home Assistant must never become the evidence Heat is offered on without a model."""
+    import json
+
+    from conftest import heat_capable_digital_model, make_status_frame
+
+    mock_uss.read.return_value = [make_status_frame(mode_code=1)]
+    entry = await _setup(hass, _entry(**{
+        CONF_PRODUCT_CODE: "AD24", "digital_model": json.dumps(heat_capable_digital_model()),
+    }))
+    assert "heat" in hass.states.get(CLIMATE).attributes["hvac_modes"]
+
+    heating = make_status_frame(mode_code=4)
+    mock_uss.send.baseline = heating
+    mock_uss.send.return_value = [heating]
+    await hass.services.async_call(
+        "climate", "set_hvac_mode", {"entity_id": CLIMATE, "hvac_mode": "heat"}, blocking=True
+    )
+
+    assert hass.states.get(CLIMATE).state == "heat"
+    assert not entry.runtime_data.heat_seen

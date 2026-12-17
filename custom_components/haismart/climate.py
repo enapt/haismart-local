@@ -120,6 +120,30 @@ _PRESET_FIELDS: dict[str, _Preset] = {
 }
 
 
+def _profile_modes(profile) -> list[HVACMode]:
+    """The modes a profile vouches for, in the model's own enum order, Off first.
+
+    `mode_values` doubles as the DECODE table, so the generic fallback lists every mode the protocol
+    defines in order to name whatever the unit reports. That is not a capability list: offering Heat
+    on a cooling-only unit gives the user a button that does nothing. So Heat is listed only where
+    the profile came from the device's own model (or a hand-verified per-model profile); elsewhere
+    the unit's own evidence decides (`HaismartClimate.hvac_modes`).
+
+    Computed from the coordinator's CURRENT profile rather than once at setup: an entry can learn
+    the unit's identifier on its first poll, and a stored product code that identifier contradicts
+    stops choosing the profile from then on.
+    """
+    modes: list[HVACMode] = [HVACMode.OFF]
+    for token in profile.mode_values.values():
+        hvac = _MODE_TO_HVAC.get(token)
+        if hvac is None or hvac in modes:
+            continue
+        if token == "heat" and not profile.modes_authoritative:
+            continue
+        modes.append(hvac)
+    return modes
+
+
 def _mode_eco_preset(profile) -> _Preset | None:
     """The eco preset for a unit whose energy-saving setting is an ``operationMode`` code.
 
@@ -181,25 +205,7 @@ class HaismartClimate(HaismartEntity, ClimateEntity):
         super().__init__(coordinator)
         self._attr_unique_id = coordinator.device_id
         profile = coordinator.profile
-        # dict order of the profile's STD maps is the model's own enum order
-        seen: list[HVACMode] = [HVACMode.OFF]
-        for token in profile.mode_values.values():
-            hvac = _MODE_TO_HVAC.get(token)
-            if hvac is None or hvac in seen:
-                continue
-            # `mode_values` doubles as the DECODE table, so the generic fallback lists every
-            # mode the protocol defines in order to name whatever the unit reports. That is not
-            # a capability
-            # list: offering Heat on a cooling-only unit gives the user a button that does nothing.
-            # Only advertise the full set when the profile came from this device's own digital model
-            # (or a hand-verified per-model profile).
-            if token == "heat" and not profile.modes_authoritative:
-                continue
-            seen.append(hvac)
-        self._attr_hvac_modes = seen
-        # Whether Heat can be *encoded* at all -- the profile has to name the mode. Capability is a
-        # separate question, answered by the unit itself; see `hvac_modes`.
-        self._heat_encodable = "heat" in profile.mode_values.values()
+        # (`hvac_modes` is a property over the coordinator's live profile, not an attribute here.)
         fans: list[str] = []
         for token in profile.fan_values.values():
             if token not in fans:
@@ -315,25 +321,30 @@ class HaismartClimate(HaismartEntity, ClimateEntity):
     def hvac_modes(self) -> list[HVACMode]:
         """The profile's modes, corrected by what the unit says about itself.
 
-        Most units report their own heat capability in every status frame, which is better evidence
-        than any model: it needs no cloud lookup, it is right for a model we have never seen, and it
-        cannot disagree with the hardware. So it may both *remove* Heat from a profile that lists it
-        generically -- avoiding a button that does nothing -- and *add* it for a reverse-cycle unit
-        whose profile is only the generic fallback, provided the profile can encode the mode.
+        Two pieces of the unit's own evidence, each good in ONE direction:
 
-        Two report families carry no such flag (compact-12, japan-wall). There the unit having been
-        seen in heat mode is the same evidence from the other direction, and is kept on the entry
-        (`coordinator.heat_seen`), so Heat stays on offer once the unit has moved to another mode.
+        * **The heat-capability bit takes Heat away.** Most report families carry it, and a
+          cooling-only unit sets it -- so a set bit removes Heat even from a model that lists it,
+          rather than leave a button that does nothing. A CLEAR bit proves nothing: it is also what
+          a report reads where nothing writes the bit, and a cooling-only product whose own model
+          lists no heat reads it clear (AAD180E00). Two families carry no bit at all (compact-12,
+          japan-wall).
+        * **Having been seen in heat mode adds it** where the profile cannot vouch for it (no model
+          of the device's own): a unit that reports it is heating can heat. Kept on the entry
+          (`coordinator.heat_seen`), so Heat stays on offer once the unit moves to another mode.
+          Home Assistant's own commands cannot produce it: an unoffered mode is refused
+          (`_hvac_mode_changes`), and where a model offers Heat nothing is recorded at all -- so
+          it is always something the unit was set to elsewhere.
         """
-        modes = list(self._attr_hvac_modes)
-        capable = self._state.get("heat_capable")
-        if capable is None and self.coordinator.heat_seen:
-            capable = True
-        if capable is None:
-            return modes
-        if not capable:
+        profile = self.coordinator.profile
+        modes = _profile_modes(profile)
+        if self._state.get("heat_capable") is False:
             return [mode for mode in modes if mode is not HVACMode.HEAT]
-        if HVACMode.HEAT not in modes and self._heat_encodable:
+        if (
+            HVACMode.HEAT not in modes
+            and self.coordinator.heat_seen
+            and "heat" in profile.mode_values.values()     # the profile can name (and encode) it
+        ):
             modes.append(HVACMode.HEAT)
         return modes
 
@@ -500,6 +511,11 @@ class HaismartClimate(HaismartEntity, ClimateEntity):
         whose optional ``hvac_mode`` must land in the same write as the setpoint."""
         if hvac_mode == HVACMode.OFF:
             return {"onOffStatus": 0}
+        if hvac_mode not in self.hvac_modes:
+            # A newer Home Assistant refuses this before it gets here; an older one only warns and
+            # passes it on. Refused on every version, because Heat on a unit with no model rests on
+            # the unit having been seen in heat mode -- which must never be our own command.
+            self.raise_unsupported_value(hvac_mode, "mode")
         token = _HVAC_TO_MODE.get(hvac_mode)
         mode_val = self._mode_code(token)
         if mode_val is None:

@@ -353,7 +353,12 @@ async def async_get_config_entry_diagnostics(
             "module_sdk_version": coordinator.sdk_version,
         },
         "profile": {
-            "product_code": coordinator.product_code,
+            # The code that CHOSE this profile, or None for the generic one -- not `product_code`,
+            # which can be a fallback that chose nothing (see `device_identity`).
+            "product_code": coordinator.profile_code or None,
+            # Whether `modes` is a capability list (the device's own model or a verified profile)
+            # or only the decode table, which names every mode the protocol defines.
+            "modes_authoritative": profile.modes_authoritative,
             "modes": dict(profile.mode_values),
             "fan_modes": dict(profile.fan_values),
             "min_temp": profile.min_temp,

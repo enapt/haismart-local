@@ -245,12 +245,14 @@ CONF_ABSENT_READINGS = "absent_readings"
 #: the attribute back, and record it here if it did not take. Recorded on the entry because the
 #: answer is a fact about this appliance's firmware and does not change between restarts.
 CONF_UNUSABLE_PARAMS = "unusable_params"
-#: Whether this unit has reported that it is in heat mode. Most report families state the unit's
-#: heat capability in every frame; compact-12 and japan-wall publish no such field, and compact-12
-#: is a mixed family (273 of its 482 catalogued products heat, 209 do not). Without the device's own
-#: model, nothing else says whether such a unit can heat -- but one reporting heat mode can.
-#: Recorded on the entry because it is a fact about the hardware: Heat stays offered after the unit
-#: moves to another mode and after a restart, which is what makes it selectable again from here.
+#: Whether this unit has reported that it is in heat mode. Without the device's own model, it is
+#: the evidence Heat is offered on: the report's heat-capability bit only ever rules Heat OUT (a
+#: cooling-only unit sets it; a clear bit is also what a report reads where nothing writes it, and
+#: a cooling-only product reads it clear), and compact-12 and japan-wall carry no bit at all --
+#: compact-12 being a mixed family (of its catalogued products with a model, 273 heat and 209 do
+#: not). A unit reporting heat mode can heat. Recorded on the entry because it is a fact about the
+#: hardware: Heat stays offered after the unit moves to another mode and after a restart, which is
+#: what makes it selectable again from here. Cleared only by re-adding the appliance.
 CONF_HEAT_SEEN = "heat_seen"
 # The state keys carried by the extended-status report, i.e. everything that goes when an appliance
 # answers none of the published forms of that query. Named here rather than in either platform

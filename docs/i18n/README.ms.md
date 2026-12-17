@@ -28,7 +28,7 @@ yang betul.
 | hOn (kebanyakan Eropah) | ❌ Tidak — modul ini langsung tidak membuka port 56800 | [Andre0512/hon](https://github.com/Andre0512/hon) |
 | Haier 智家 (China tanah besar) | ❌ Tidak — awan berbeza | [banto6/haier](https://github.com/banto6/haier) |
 | SmartHQ (AS / GE Appliances) | ❌ Tidak — platform yang berlainan sama sekali | — |
-| SmartAir2 / Smart Clima (unit lama) | ⚠️ Kebanyakannya tidak — kebanyakan menggunakan port yang sama dengan protokol lama tanpa penyulitan; sesetengahnya berfungsi di sini, lihat [DEVICES.md](../../DEVICES.md#older-smartair2-units) | [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner) |
+| SmartAir2 / Smart Clima (unit lama) | ⚠️ Biasanya tidak — menggunakan port yang sama dengan protokol lama tanpa penyulitan; satu unit diketahui berfungsi di sini, lihat [DEVICES.md](../../DEVICES.md#older-smartair2-units) | [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner) |
 
 **Semakan pantas:** jika `nc -z <ip-perkakas-anda> 56800` berjaya, protokol setempat sedang
 mendengar.

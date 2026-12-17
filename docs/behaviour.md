@@ -22,12 +22,17 @@ accepts (in whole degrees from 16 °C, which is what the unit's command carries)
 vanes can hold, and the rules saying which settings it ignores in which
 state. A heat pump gets Heat and a cooling-only unit does not, with no list to maintain.
 
-Most units also say in every report whether they can heat, so this works even without the model.
-Two report families do not: the 117-byte compact-12 and the Japanese wall units. compact-12 has heat
-pumps and cooling-only units alike, so knowing the family does not answer it. On a unit of either
-family with no model (one added with a hand-entered key whose model number did not resolve), Heat is
-offered once the unit has been seen in heat mode, set from its own remote or any other controller.
-That is remembered, so Heat stays on offer after the unit changes mode and after a restart.
+Without the model, the unit's reports have to answer it, and they answer only part of it. Most
+carry a bit that a cooling-only unit sets, and where it is set Heat is never offered — even if a
+model lists it. A clear bit proves nothing: it is also what a report reads where nothing writes the
+bit, and at least one cooling-only product reads it clear. The 117-byte compact-12 and the Japanese
+wall units carry no such bit at all.
+
+So on a unit with no model (for example one added with a hand-entered key, where the model question
+was skipped or the model number did not resolve), Heat is offered once the unit has been seen in heat
+mode, set from its own remote or any other controller. That is remembered, so Heat stays on offer after
+the unit changes mode and after a restart; re-adding the appliance forgets it. Home Assistant will not
+send a mode the unit is not offering.
 
 A model describes every function its *product line* might have, and marks the ones a given unit
 lacks. Those are left out, so you get controls that drive something and readings that mean

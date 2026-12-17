@@ -24,7 +24,7 @@ với ứng dụng **Haier / Haismart** (còn có tên *Haier U+* hoặc *uHome*
 | hOn (chủ yếu ở châu Âu) | ❌ Không — các mô-đun này không mở cổng 56800 | [Andre0512/hon](https://github.com/Andre0512/hon) |
 | Haier 智家 (Trung Quốc đại lục) | ❌ Không — đám mây khác | [banto6/haier](https://github.com/banto6/haier) |
 | SmartHQ (Mỹ / GE Appliances) | ❌ Không — nền tảng hoàn toàn khác | — |
-| SmartAir2 / Smart Clima (máy đời cũ) | ⚠️ Phần lớn là không — phần lớn dùng cùng cổng với giao thức cũ không mã hóa; một số máy dùng được ở đây, xem [DEVICES.md](../../DEVICES.md#older-smartair2-units) | [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner) |
+| SmartAir2 / Smart Clima (máy đời cũ) | ⚠️ Thường là không — dùng cùng cổng với giao thức cũ không mã hóa; có một máy đã biết là dùng được ở đây, xem [DEVICES.md](../../DEVICES.md#older-smartair2-units) | [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner) |
 
 **Kiểm tra nhanh:** nếu `nc -z <ip-thiết-bị> 56800` thành công thì giao thức nội bộ đang lắng nghe.
 

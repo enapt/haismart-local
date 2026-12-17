@@ -28,7 +28,7 @@ kayo.
 | hOn (karamihan sa Europa) | ❌ Hindi — hindi binubuksan ng mga module na ito ang port 56800 | [Andre0512/hon](https://github.com/Andre0512/hon) |
 | Haier 智家 (mainland China) | ❌ Hindi — ibang cloud | [banto6/haier](https://github.com/banto6/haier) |
 | SmartHQ (US / GE Appliances) | ❌ Hindi — ganap na ibang platform | — |
-| SmartAir2 / Smart Clima (mas lumang unit) | ⚠️ Karamihan ay hindi — karamihan ay gumagamit ng parehong port na may lumang protocol na walang encryption; may ilang gumagana rito, tingnan ang [DEVICES.md](../../DEVICES.md#older-smartair2-units) | [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner) |
+| SmartAir2 / Smart Clima (mas lumang unit) | ⚠️ Kadalasan ay hindi — gumagamit sila ng parehong port na may lumang protocol na walang encryption; may isang unit na kilalang gumagana rito, tingnan ang [DEVICES.md](../../DEVICES.md#older-smartair2-units) | [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner) |
 
 **Mabilisang pagsusuri:** kung gumana ang `nc -z <ip-ng-appliance-ninyo> 56800`, aktibo ang lokal na
 protocol.

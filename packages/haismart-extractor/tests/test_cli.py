@@ -26,12 +26,12 @@ async def _go(argv: list[str]) -> int:
 
 
 DEVICES = [
-    CloudDevice("ACB722A2CBEC", "Downstairs", "0201203a", "UPLUSID", True, prod_no="AAC1UKZ01"),
-    CloudDevice("ACB722A1EF66", "Upstairs", "0201203a", "UPLUSID", False, prod_no="AAC1UKZ01"),
+    CloudDevice("A1B2C3D4E5F6", "Downstairs", "0201203a", "UPLUSID", True, prod_no="AAC1UKZ01"),
+    CloudDevice("B1C2D3E4F5A6", "Upstairs", "0201203a", "UPLUSID", False, prod_no="AAC1UKZ01"),
 ]
 KEYS = {
-    "ACB722A2CBEC": LocalKey(key="a" * 32, version=46),
-    "ACB722A1EF66": LocalKey(key="b" * 32, version=46),
+    "A1B2C3D4E5F6": LocalKey(key="a" * 32, version=46),
+    "B1C2D3E4F5A6": LocalKey(key="b" * 32, version=46),
 }
 
 
@@ -58,8 +58,8 @@ def signed_in(monkeypatch):
 async def test_it_prints_each_appliance_with_its_key(signed_in, capsys) -> None:
     assert await _go(["--username", "me@x.com", "--region", "66"]) == 0
     out = capsys.readouterr().out
-    assert "ACB722A2CBEC" in out and "a" * 32 in out
-    assert "ACB722A1EF66" in out and "b" * 32 in out
+    assert "A1B2C3D4E5F6" in out and "a" * 32 in out
+    assert "B1C2D3E4F5A6" in out and "b" * 32 in out
     # the region is passed through as typed, minus any leading +
     assert signed_in.called[2] == "66"
     # ...and it reaches the key fetch, so the gateway host follows the account's data centre
@@ -71,13 +71,13 @@ async def test_no_keys_prints_everything_else(signed_in, capsys) -> None:
     assert await _go(["--username", "me@x.com", "--region", "66", "--no-keys"]) == 0
     out = capsys.readouterr().out
     assert "a" * 32 not in out and "b" * 32 not in out
-    assert "ACB722A2CBEC" in out and "AAC1UKZ01" in out
+    assert "A1B2C3D4E5F6" in out and "AAC1UKZ01" in out
 
 
 async def test_json_is_machine_readable_and_complete(signed_in, capsys) -> None:
     assert await _go(["--username", "me@x.com", "--region", "66", "--json"]) == 0
     rows = json.loads(capsys.readouterr().out)
-    assert [r["device_id"] for r in rows] == ["ACB722A2CBEC", "ACB722A1EF66"]
+    assert [r["device_id"] for r in rows] == ["A1B2C3D4E5F6", "B1C2D3E4F5A6"]
     assert rows[0]["local_key"] == "a" * 32
     assert rows[0]["localkey_version"] == 46
     assert rows[0]["product_code"] == "AAC1UKZ01"
@@ -86,9 +86,9 @@ async def test_json_is_machine_readable_and_complete(signed_in, capsys) -> None:
 async def test_one_appliance_can_be_singled_out(signed_in, capsys) -> None:
     """Separators and case vary with how a MAC is written down, so they must not matter."""
     assert await _go(["--username", "me@x.com", "--region", "66", "--json",
-                 "--device", "ac:b7:22:a1:ef:66"]) == 0
+                 "--device", "b1:c2:d3:e4:f5:a6"]) == 0
     rows = json.loads(capsys.readouterr().out)
-    assert [r["device_id"] for r in rows] == ["ACB722A1EF66"]
+    assert [r["device_id"] for r in rows] == ["B1C2D3E4F5A6"]
 
 
 async def test_a_wrong_region_is_named_as_a_possible_cause(signed_in, monkeypatch, capsys) -> None:
@@ -123,7 +123,7 @@ async def test_one_missing_key_does_not_deny_the_others(signed_in, monkeypatch, 
     """An unplugged appliance must not cost somebody the key for the one they are fixing."""
     monkeypatch.setattr(
         "haismart_extractor.cli._fetch_keys",
-        lambda res, ids, region: {"ACB722A2CBEC": KEYS["ACB722A2CBEC"]},
+        lambda res, ids, region: {"A1B2C3D4E5F6": KEYS["A1B2C3D4E5F6"]},
     )
     code = await _go(["--username", "me@x.com", "--region", "66", "--json"])
     rows = json.loads(capsys.readouterr().out)
@@ -181,7 +181,7 @@ async def test_the_key_fetch_itself_works_end_to_end(monkeypatch, capsys) -> Non
     )
     assert await _go(["--username", "me@x.com", "--region", "66", "--json"]) == 0
     rows = json.loads(capsys.readouterr().out)
-    assert rows[0]["device_id"] == "ACB722A2CBEC"
+    assert rows[0]["device_id"] == "A1B2C3D4E5F6"
     assert rows[0]["local_key"] and rows[0]["localkey_version"]
 
 
@@ -224,5 +224,5 @@ def test_the_key_comes_from_the_accounts_own_data_centre(monkeypatch, region, id
 
     monkeypatch.setattr(cli, "GatewayClient", Gateway)
     result = LoginResult(access_token="AT", refresh_token="RT", client_id="C" * 32, identify=identify)
-    cli._fetch_keys(result, ["ACB722A2CBEC"], region)
+    cli._fetch_keys(result, ["A1B2C3D4E5F6"], region)
     assert seen["host"] == host

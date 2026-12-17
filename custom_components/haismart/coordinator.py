@@ -615,14 +615,18 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # source answered, else 'agree' / 'differ' / 'identity-mismatch'. Diagnostics only.
         self.model_rules_agreement: str | None = _rule_agreement(entry)
         self.digital_model: dict[str, Any] | None = _load_digital_model(entry)
-        # From the code the entry STORES, never the fallback above. That fallback is this project's
-        # own unit, which is cooling-only, so its profile has no name for the heat code: an entry
-        # that never learned a code read every heating unit as no mode at all, and could not be
-        # offered Heat. With no code the generic profile applies -- every mode the protocol
+        # From the code the entry STORES, never the fallback above -- and not even that where the
+        # appliance's own identifier contradicts it, as it does for the codes early setups filled
+        # in on its behalf (`_shipped_rules` stops such a code choosing the rules for the same
+        # reason). The fallback is this project's own unit, which is cooling-only, so its profile
+        # has no name for the heat code: a heating unit read as no mode at all and could not be
+        # offered Heat. With no usable code the generic profile applies -- every mode the protocol
         # defines, for decoding, with Heat offered only on the unit's own evidence (`hvac_modes`).
-        self.profile: AttributeProfile = _build_profile(
-            entry, entry.data.get(CONF_PRODUCT_CODE) or "", self.digital_model
+        profile_code = (
+            "" if _contradicted_product_code(entry) is not None
+            else entry.data.get(CONF_PRODUCT_CODE) or ""
         )
+        self.profile: AttributeProfile = _build_profile(entry, profile_code, self.digital_model)
         self.model_codes: dict[str, set[int]] = _model_authorized_codes(self.digital_model)
         self.localkey_version: int | None = entry.data.get(CONF_LOCALKEY_VERSION)
         self.last_raw_status: bytes | None = None

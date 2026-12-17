@@ -49,8 +49,13 @@ carry the flag, the flag decides and nothing is recorded.
 **Found beside it.** An entry that stores no product code at all (the model question skipped) took its
 mode names from the built-in profile of this project's own unit, which is cooling-only. It had no
 name for the heat code, so any heating unit on such an entry read as no mode at all, on every family.
-Such an entry uses the generic profile: every mode the protocol defines, for decoding, with Heat
-offered only on the unit's own evidence.
+The same happened where the stored code is one the appliance's own identifier contradicts, which is
+what early setups stored for appliances that declared no code. Such a code already did not choose the
+rules; it does not choose the profile either. Both cases use the generic profile: every mode the
+protocol defines, for decoding, with Heat offered only on the unit's own evidence.
+
+**Tested** on reports built here and on a real compact-12 report (issue #4's, with its mode word set
+to heat): it decodes by its own layout, carries no capability flag, is recorded, and offers Heat.
 
 **Open.**
 * **A unit never seen heating, with no model, is not offered Heat.** Setting heat once from its own

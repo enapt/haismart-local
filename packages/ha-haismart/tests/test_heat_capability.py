@@ -22,6 +22,7 @@ from custom_components.haismart.const import (
     CONF_LOCAL_KEY,
     CONF_LOCALKEY_VERSION,
     CONF_PRODUCT_CODE,
+    CONF_UPLUS_ID,
     DOMAIN,
 )
 
@@ -178,3 +179,53 @@ async def test_the_unit_s_own_flag_decides_where_its_report_has_one(
     assert entry.runtime_data.data["heat_capable"] is False
     assert not entry.runtime_data.heat_seen
     assert "heat" not in hass.states.get(CLIMATE).attributes["hvac_modes"]
+
+
+# A real compact-12 report (issue #4: an HSU-12HFMF cooling at 22 with the fan on low), one of the
+# frames the family's read map was validated against. Only its mode word is changed below.
+_ISSUE4_COOL = bytes.fromhex(
+    "00002715000000004e5601000003020000040100000000000000000000000000000000000000000000000000"
+    "000000000000000000000000000000000000000000000000000000000000000000000025ffff220000000000"
+    "01066d01001b003c000f00000000000100030000000100000000000608"
+)
+
+
+def _in_heat(frame: bytes) -> bytes:
+    patched = bytearray(frame)
+    patched[92 + (6 - 1) * 2:92 + 6 * 2] = _HEAT_EPP.to_bytes(2, "big")    # word 6: operationMode
+    return bytes(patched)
+
+
+async def test_a_real_report_in_heat_is_offered_heat(hass: HomeAssistant, mock_uss) -> None:
+    """The same path on a unit's own report rather than one built here: every other word is real,
+    so a field that made the decode partial, or carried a capability flag, would show."""
+    mock_uss.read.return_value = [_in_heat(_ISSUE4_COOL)]
+    entry = await _setup(hass, _entry(**{CONF_PRODUCT_CODE: "AD24"}))
+
+    state = entry.runtime_data.data
+    assert state["layout"] == "compact12" and not state.get("partial")
+    assert state.get("heat_capable") is None     # this family's report carries no flag
+    assert entry.runtime_data.heat_seen
+    climate = hass.states.get(CLIMATE)
+    assert climate.state == "heat"
+    assert "heat" in climate.attributes["hvac_modes"]
+
+
+async def test_a_code_the_appliance_contradicts_does_not_choose_its_profile(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    """Early setups stored this project's own product code for appliances that declared none.
+
+    Where the appliance's own identifier says it is something else, that code already stops choosing
+    its rules; it must stop choosing its mode names too. Its profile is a cooling-only unit's, which
+    has no name for heat, so a heating compact-12 unit read as no mode and was never offered Heat.
+    """
+    mock_uss.read.return_value = [_in_heat(_ISSUE4_COOL)]
+    await _setup(hass, _entry(**{
+        CONF_PRODUCT_CODE: "AAC1UKZ01",
+        CONF_UPLUS_ID: "00000000000000008080000000041410",   # the compact-12 family's own id
+    }))
+
+    climate = hass.states.get(CLIMATE)
+    assert climate.state == "heat"
+    assert "heat" in climate.attributes["hvac_modes"]

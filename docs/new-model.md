@@ -96,7 +96,9 @@ and attach each file in its own box, plus:
 No. Diagnostics redacts your account tokens, the gateway credentials, your device's local key, its
 device ID (the Wi-Fi module's MAC address) and its address on your network. It does include the raw
 status bytes, which are just the sensor and setting values — the same numbers your remote shows — and
-the model identifier, which every unit of that model shares.
+the model identifier, which every unit of that model shares. Some Wi-Fi modules also put the device ID,
+or another identifier of their own, inside the bytes they send; there it is replaced with `X`, so
+nothing else in the bytes moves.
 
 ## What happens next
 

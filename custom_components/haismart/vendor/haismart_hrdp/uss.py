@@ -698,6 +698,11 @@ def extended_status_epp_frame(frame_type: int = EXTENDED_STATUS_FRAME_TYPES[0]) 
 # CONFIRMED inbound report-envelope prefix: bytes [0:78] of the decrypted status blob, byte-identical
 # across both physical ACs. [0:13] = CAE container header, [13:78] = STD-attr region (03 02 00 00 04 01
 # then 59 zeros — all-zero on this sensor-less unit). The read path decodes the full blob by offset.
+# Not every module sends this prefix. Issue #21's carries `05 08 …` and a 10-character id in a TLV
+# `06 0a` in that region. Issue #23's (and one of issue #12's captures) sends the op request's layout
+# below, typed 0x2715: 36 zero bytes, its deviceId as ASCII in a 32-byte field, a BE32 counter, a BE32
+# length. In every envelope seen, [72:76] is the counter (0 on a push, the request's on an answer) and
+# the EPP frame starts at byte 80.
 CAE_REPORT_PREFIX = bytes.fromhex("00002715000000004e56010000030200000401" + "00" * 59)
 CAE_CONTAINER_HEADER = CAE_REPORT_PREFIX[:13]  # the 13-byte header alone (STD-region-dropped variant)
 
@@ -706,8 +711,8 @@ def build_cae_op_envelope(epp_frame: bytes, *, prefix: bytes = CAE_REPORT_PREFIX
     """Reconstruct the INBOUND report CAE envelope: ``prefix | frameLen(BE16) | epp_frame``.
 
     With ``prefix=CAE_REPORT_PREFIX`` this reproduces a status blob when fed the report frame. For the
-    OUTBOUND op envelope (a different layout: type 0x2714, embeds the deviceId, BE32 frameLen) use
-    :func:`build_cae_op_request` instead.
+    OUTBOUND op envelope (a different layout: type 0x2714, embeds the deviceId, BE32 frameLen -- the
+    layout some modules also send their reports in) use :func:`build_cae_op_request` instead.
     """
     return prefix + struct.pack(">H", len(epp_frame)) + epp_frame
 
@@ -726,9 +731,10 @@ def build_op_message(sn: int, epp_frame: bytes, local_key: str, session: int, *,
 
 # --- outbound op (write path) ---
 # The C2S control op rides the SAME uSS message envelope as an inbound report (info_type 0x64 -> code
-# 0xEAC4, flag=1, biz-encrypted with the device localKey). But the CAE envelope INSIDE differs from a
-# report: type 0x2714 (reports are 0x2715), it carries the deviceId, and length-prefixes the EPP frame
-# with a BE32 (not the report's BE16).
+# 0xEAC4, flag=1, biz-encrypted with the device localKey). But the CAE envelope INSIDE differs from the
+# report envelope most modules send (`CAE_REPORT_PREFIX`): type 0x2714 (reports are 0x2715), it carries
+# the deviceId, and length-prefixes the EPP frame with a BE32. Some modules send their reports in this
+# same layout, typed 0x2715 (issue #23; one of issue #12's captures).
 CAE_OP_TYPE_REQUEST = 0x2714   # outbound op (C2S); inbound reports are 0x2715
 
 
@@ -996,8 +1002,8 @@ def parse_status_container(data: bytes) -> StatusContainer:
 # Confirmed byte offsets in the "full status" report, validated on real units against the uSDK's
 # getAttributeMap + a single-variable app sweep.
 #
-# The CAE envelope (78-byte prefix + BE16 inner-frame length) and the EPP frame header are identical
-# across models, so the packed attribute vector always starts at byte 92 — immediately after the
+# The CAE envelope is 80 bytes in every layout seen (see `CAE_REPORT_PREFIX`) and the EPP frame header
+# is identical across models, so the packed attribute vector always starts at byte 92 — immediately after the
 # ``6d 01`` getAllProperty response code. What DOES vary by model is how many grSetDAC control words
 # the report carries before the read-only sensor block, which shifts every sensor offset after it.
 # Each known report length therefore gets a :class:`StatusLayout`; an unrecognised length decodes to

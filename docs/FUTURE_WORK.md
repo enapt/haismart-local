@@ -21,7 +21,7 @@ keeps its own when it moves between the two sections. Expect the sequence to hav
 
 ## Open items
 
-### 84. Heat on a unit with no model of its own — offered once the unit has been seen in heat mode; never on the heat-capability bit alone
+### 84. Heat on a unit with no model of its own — offered once the unit has been seen in heat mode; never on the heat-capability bit alone; confirmed on the reporter's unit
 
 **2026-12-16, issue #23.** A 7.1 kW ducted heat pump (`Conducto Wind AD24M-LM`, module `KZW-W001`, first
 paired with SmartAir2) sends the 117-byte compact-12 report. It was added with a hand-entered key while
@@ -73,6 +73,12 @@ part of it.
 to heat): it decodes by its own layout, carries no capability bit, is recorded, and offers Heat. Each
 guard above has a test that fails without it.
 
+**Confirmed on the reporter's unit (2026-12-18, issue #23).** After updating, the entry recorded
+`heat_seen`, Heat was offered, and Heat set from Home Assistant was accepted: the unit started heating at
+23 °C. Turning it off was accepted too. Its diagnostics show both commands answered with the
+appliance's own `02` reply and a matching report, no refusal, and a 117-byte report that decodes in
+full by the compact-12 layout (setpoint, room temperature, mode, fan, vanes, electric heating).
+
 **Open.**
 * **A unit with no model that has never been seen in heat mode is not offered Heat.** Setting heat
   once from its own remote settles it. A setting where the owner declares the unit a heat pump would
@@ -91,9 +97,13 @@ guard above has a test that fails without it.
   family id as ASCII characters, where the modules seen before hold it as packed digits. Stored as the
   hex of those bytes, it reads `3030…3130` and names no class. Nothing this unit uses depends on it:
   its 117-byte report selects compact-12 by length alone, and the family id itself names no appliance
-  class either. Reading the field as text where it is text is not done yet.
-* **The reporter's diagnostics have not been seen** (offered privately). They would confirm that the
-  report decodes in full on this module, and which fields a ducted unit fills.
+  class either. Reading the field as text where it is text is not done yet. The same reply's port
+  field reads 12334, which is `0x302E`, the characters `0.`. So that field holds text too, or the
+  reply is laid out differently. Nothing uses it: sessions always dial 56800, and this unit answers
+  there.
+* **This module does not answer the telemetry query.** Both query forms drew a refusal (`03`), so
+  after three tries the compressor, power and coil readings are written off, as designed. Whether a
+  ducted unit on another module carries them is not known.
 
 ### 83. Televisions — a Haier Android TV makes itself known on the LAN but answers nothing on 56800; which local channel it offers, if any, is unseen
 
@@ -2142,6 +2152,40 @@ standard states that a multi-appliance system *must* use the interactive convers
 those cabinets use the simpler one where the module asks and the appliance only answers — which
 their own refusals confirm. So an appliance of that class is not one of these systems, however many
 indoor units a building has. This needs hardware that actually talks the interactive mode.
+
+### 85. ✅ SETTLED — diagnostics mask identifiers inside the frames, not only under their own key
+
+**2026-12-18, issue #23.** The reporter noticed it before posting their diagnostics: `device_id` was
+redacted in `entry`, but the raw frames carried the same ID as ASCII at bytes 40–51. They masked those
+bytes by hand. A decrypted frame opens with an 80-byte envelope, and some Wi-Fi modules carry an
+identifier as text in its header:
+
+* **Issue #23's module** (`e_2.5.14`, SDK 1.00) sends its reports in the layout of the outbound op
+  request: `00002715`, 36 zero bytes, the device ID as ASCII in a 32-byte field, then a BE32 counter
+  and a BE32 length. All 8 envelopes its diagnostics kept use it: reports, command answers and a
+  refusal. Diagnostics keep only the latest frame of each kind, so that is 8 frames, not a session's
+  worth. One of issue #12's captures (module `e_4.6.21`) uses the same layout.
+* **Issue #21's module** (`e_20.0.2`) puts a 10-character id in a TLV (`06 0a`) of the common
+  `…4e56…` header. Its files carry two different values, so whether it is fixed per unit is not
+  known.
+* **The rest carry no text.** Of the 124 envelopes in the maintainers' capture corpus (every
+  envelope recorded as hex in 34,793 files; frames recorded from the EPP header onward were not
+  counted), 97 have no printable run longer than `NV`. That includes this project's own units.
+
+Every frame diagnostics keeps (`last_raw_status`, `last_raw_extended`, `lan_frames`, each command's
+reply) is kept as hex, and redaction by key cannot reach inside a value.
+
+**What ships.** The finished file is masked by value (`diagnostics.mask_device_id`). Any run of six or
+more printable bytes in an envelope header (bytes 4–71 of a `0x2714`/`0x2715` frame) becomes `X` at
+its own length. That covers an identifier the entry does not hold. In every hex string, the device
+ID's ASCII (any case) and its raw bytes are masked the same way. Case and every other byte are kept,
+so every offset still holds. Any other string has the ID replaced by the redaction marker. Run over
+the corpus, the header rule masks exactly the three identifiers above, in 27 envelopes, and leaves
+the other 97 unchanged. Run over the reporter's nine kept frames with an ID planted where theirs was,
+the result matches their hand-masked frames byte for byte. It does the same with no ID or a different
+one given. Each rule has a test that fails without it. Beside them, a `…4e56…` header passes
+unchanged, and so do text in a frame's body and a uPlusId sent as text. The debug log is not masked:
+it names the device in its own lines, and `SECURITY.md` asks for pasted logs to be scrubbed.
 
 ### 81. ✅ SETTLED — the installed copy imports its two helper libraries relatively; nothing is added to `sys.path`
 

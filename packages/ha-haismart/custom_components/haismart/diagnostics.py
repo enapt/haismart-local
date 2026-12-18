@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from functools import partial
 from typing import Any
 
@@ -50,8 +51,9 @@ _LOGGER = logging.getLogger(__name__)
 # leaving the account tokens in the clear — and `refresh_token` is durable and reusable, so
 # publishing one grants indefinite access to the whole Haier account and every AC on it.
 # The deviceId stays redacted even though it is only the Wi-Fi MAC and not a credential: it is a
-# stable device identifier, and nothing here needs it — the report bytes a maintainer works offsets
-# out from are dumped separately under `last_raw_status` / `report`.
+# stable device identifier, and nothing here needs it. ⚠️ Redacting the KEY is not enough: some
+# modules carry the ID inside every frame they send (see `mask_device_id`), and the frames are kept
+# as hex for offset work, so the finished file is masked by value as well.
 # The host is where on the owner's LAN the unit sits: identifying, and no help with a decode.
 # The digital model is NOT listed: it is the only copy in the file of the model's `alarms`,
 # `invalid_reasons`, `constraints` and `modifiers` (`_model_summary` keeps only the value ranges),
@@ -90,6 +92,94 @@ def _redacted_model(raw: Any) -> Any:
     except ValueError:
         return REDACTED
     return json.dumps(async_redact_data(model, MODEL_TO_REDACT))
+
+
+#: A string the file holds as hex: every kept frame is one.
+_HEX_STRING = re.compile(r"(?:[0-9a-fA-F]{2})+")
+#: A decrypted frame opens with an 80-byte envelope: type `0x2714` (an op request) or `0x2715` (a
+#: report), a header, a BE32 counter at bytes 72-75, a BE32 length at 76-79, then the frame. Some
+#: modules carry an identifier as text inside the header. Issue #23's module puts the device ID as
+#: ASCII in a 32-byte field at bytes 40-71, after 36 zero bytes (the op request's own layout), and
+#: one of issue #12's captures does the same. Issue #21's module puts a 10-character id in a TLV
+#: (`06 0a`) of the common `…4e56…` header. The header of our own units holds no text: its longest
+#: printable run is `NV`.
+_ENVELOPE_TYPES = (b"\x00\x00\x27\x14", b"\x00\x00\x27\x15")
+_ENVELOPE_HEADER = range(4, 72)
+#: Text in an envelope header: a run of printable bytes this long or longer is masked. The
+#: identifiers seen there are 10 and 12 characters long.
+_ENVELOPE_TEXT = re.compile(rb"[\x21-\x7e]{6,}")
+#: What a masked byte becomes. Not zero: a masked field must not read as an empty one.
+_MASK_BYTE = ord("X")
+#: Shorter than this, a value could match frame bytes by coincidence. Every device ID seen is 12
+#: characters or more (a MAC; 24 on the one television reported).
+_MIN_ID_BYTES = 6
+
+
+def _id_patterns(device_id: str | None) -> list[re.Pattern[bytes]]:
+    """The device ID as it can appear inside a frame: its ASCII in any case, and its raw bytes."""
+    if not device_id:
+        return []
+    patterns = []
+    try:
+        text = device_id.encode("ascii")
+    except UnicodeEncodeError:
+        return []
+    if len(text) >= _MIN_ID_BYTES:
+        patterns.append(re.compile(re.escape(text), re.IGNORECASE))
+    if _HEX_STRING.fullmatch(device_id) and len(raw := bytes.fromhex(device_id)) >= _MIN_ID_BYTES:
+        patterns.append(re.compile(re.escape(raw)))
+    return patterns
+
+
+def _mask_frame(blob: bytes, patterns: list[re.Pattern[bytes]]) -> bytes:
+    """``blob`` with the device ID's bytes replaced, at their own length.
+
+    Any text in the envelope header is masked whatever it says, so an identifier the entry does not
+    hold -- issue #21's 10-character id, or a device ID stored differently from the module's own --
+    is covered as well. Every offset in the frame is unchanged.
+    """
+    out = bytearray(blob)
+    if bytes(out[:4]) in _ENVELOPE_TYPES:
+        for match in _ENVELOPE_TEXT.finditer(blob, _ENVELOPE_HEADER.start, _ENVELOPE_HEADER.stop):
+            out[match.start():match.end()] = bytes([_MASK_BYTE]) * (match.end() - match.start())
+    for pattern in patterns:
+        for match in pattern.finditer(blob):
+            out[match.start():match.end()] = bytes([_MASK_BYTE]) * (match.end() - match.start())
+    return bytes(out)
+
+
+def mask_device_id(value: Any, device_id: str | None) -> Any:
+    """``value`` -- the finished diagnostics -- with the device ID masked wherever it rides.
+
+    A hex string (every kept frame) has the ID's bytes, and any text in an envelope header, replaced
+    by ``X`` at their own length, case kept; any other string has the ID, or the hex of its ASCII,
+    replaced by the redaction marker.
+    Keys are masked like values. `async_redact_data` cannot do this: it redacts by key, and the
+    frames carry the ID under keys like ``last_hex`` that also carry everything a report needs.
+    """
+    patterns = _id_patterns(device_id)
+
+    def mask(item: Any) -> Any:
+        if isinstance(item, dict):
+            return {mask(k): mask(v) for k, v in item.items()}
+        if isinstance(item, (list, tuple)):
+            return [mask(v) for v in item]
+        if not isinstance(item, str):
+            return item
+        if device_id and item.lower() == device_id.lower():
+            return REDACTED
+        if _HEX_STRING.fullmatch(item):
+            blob = bytes.fromhex(item)
+            masked = _mask_frame(blob, patterns)
+            if masked == blob:
+                return item
+            return masked.hex().upper() if item == item.upper() else masked.hex()
+        if device_id and len(device_id) >= _MIN_ID_BYTES:
+            for form in (device_id, device_id.encode().hex()):
+                item = re.sub(re.escape(form), REDACTED, item, flags=re.IGNORECASE)
+        return item
+
+    return mask(value)
 
 
 async def _async_handshake_reply(hass: HomeAssistant, coordinator) -> dict[str, Any] | None:
@@ -179,6 +269,22 @@ async def async_get_config_entry_diagnostics(
     # for the file to record.
     async with coordinator._session:  # noqa: SLF001 - no public accessor, and the lock is the point
         handshake = await _async_handshake_reply(hass, coordinator)
+    # Masked last, over the whole file: the ID rides inside frames kept in several places, and a
+    # field added later is covered without anyone remembering to.
+    return mask_device_id(_diagnostics(
+        coordinator, entry, profile, layout, fresh_shadow, handshake
+    ), coordinator.device_id)
+
+
+def _diagnostics(
+    coordinator: Any,
+    entry: HaismartConfigEntry,
+    profile: Any,
+    layout: dict[str, Any] | None,
+    fresh_shadow: Any,
+    handshake: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """The diagnostics file before the device ID is masked out of it (`mask_device_id`)."""
     return {
         "entry": async_redact_data(
             {
@@ -203,7 +309,8 @@ async def async_get_config_entry_diagnostics(
         "handshake_reply": handshake,
         "last_update_success": coordinator.last_update_success,
         "state": _state(coordinator),
-        # raw report bytes (post-decrypt) — carries no secrets, invaluable for offset bugs
+        # raw report bytes (post-decrypt) -- no credential, invaluable for offset bugs; the device
+        # ID some modules carry in the envelope is masked (`mask_device_id`)
         "last_raw_status": (
             coordinator.last_raw_status.hex() if coordinator.last_raw_status else None
         ),

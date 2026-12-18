@@ -17,8 +17,11 @@ performs.
   appliance's LAN address is redacted as well; the file keeps only whether it still matches the
   address the unit reports. The appliance's cloud model is kept, because its fault and refusal tables
   are what make a report diagnosable, with any per-device identifier inside it redacted. The decrypted
-  status bytes are *not* redacted and are safe: they are the same sensor and setting values your remote
-  displays, and they are what makes an unrecognised report layout diagnosable.
+  frames are kept, because they are what makes an unrecognised report layout diagnosable: they carry
+  the same sensor and setting values your remote displays. Some Wi-Fi modules also put the `deviceId`,
+  or another identifier of their own, inside the envelope of the frames they send. Any text in an
+  envelope header, and the `deviceId` wherever it appears in the file as text or as bytes, is replaced
+  with `X` at the same length, so every other byte keeps its position.
 - Do **not** commit real credentials. `*.local.json` and similar are git-ignored; scrub any pasted logs.
 - Test vectors and examples must use **illustrative** device ids, keys and addresses — never a real
   `localKey`, MAC or LAN address.

@@ -133,6 +133,10 @@ label — see [`docs/appliances.md`](../../docs/appliances.md).
   reply frame; redacts the key, the device ID, the LAN address (the entry's host and the one
   the unit reports; `host_matches` is kept), the tokens, the cloud client ID and the gateway
   credentials. The stored digital model is kept, with any per-device identifier inside it redacted.
+  The finished file is then masked by value (`mask_device_id`): any text in a frame's envelope
+  header (bytes 4-71, where some modules carry the device ID or an id of their own), and the device
+  ID in any case or as raw bytes anywhere else, become `X` at their own length, so every offset in a
+  kept frame still holds.
 
 ## Install
 

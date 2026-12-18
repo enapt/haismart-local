@@ -74,8 +74,8 @@ biến **nhiệt độ trong nhà** và **ngoài trời**, các **công tắc** 
 hiển thị), lựa chọn **Eco**, lựa chọn **vị trí cánh gió** nếu máy của bạn công bố chúng, cảm biến
 **Lỗi** nêu tên lỗi kèm mã mà máy bạn hiển thị, **tự làm sạch** (một nút bấm và một cảm biến),
 **công suất** và **điện năng** nếu máy bạn báo cáo, **chất lượng không khí** nếu máy có cảm biến,
-**nhắc thay lưới lọc** nếu máy có, cùng các mục chẩn đoán: **Mã model**, **Kết nối đám mây** (điều
-hòa còn liên lạc được với máy chủ Haier hay không — hữu ích nếu bạn chặn nó), và **Khóa cục bộ**.
+**nhắc thay lưới lọc** nếu máy có, cùng các mục chẩn đoán: **Mã model** và **Kết nối đám mây** (điều
+hòa còn liên lạc được với máy chủ Haier hay không — hữu ích nếu bạn chặn nó).
 
 Những mục xuất hiện tùy theo model của bạn: tích hợp đọc chính model của máy bạn và chỉ cung cấp
 những gì máy đó thực sự có. Danh sách đầy đủ: [What you get](../../README.md#what-you-get).
@@ -166,8 +166,9 @@ Hai cách xử lý dứt điểm, nên làm ngay khi mọi thứ còn chạy t�
 - **Hoặc chặn thiết bị truy cập internet** trên bộ định tuyến. Khóa sẽ ngừng thay đổi và khóa bạn
   đang có vẫn hợp lệ. Điều khiển cục bộ không bị ảnh hưởng trong cả hai trường hợp.
 
-Trước khi chặn, **hãy lưu khóa lại trước**: bật cảm biến chẩn đoán *Khóa cục bộ* trên trang thiết bị —
-giá trị của nó chính là khóa, và nó được lưu kèm trong bản sao lưu của Home Assistant. Quy tắc đơn
+Trước khi chặn, **hãy lưu khóa lại trước**: trên mục của thiết bị, chọn **Cấu hình lại → Hiển thị
+khóa cục bộ** — khóa được hiển thị mà không thay đổi gì, và khóa cũng có trong mọi bản sao lưu của
+Home Assistant. Quy tắc đơn
 giản nhất đã được kiểm chứng là chặn lưu lượng tới `43.156.75.60`, cổng kết nối của Haier; vẫn để mạng
 LAN mở, vì Home Assistant vẫn cần cổng 56800. Đừng dùng tính năng của router có tên "MAC filtering"
 hay "IP filtering" — chúng thường cắt thiết bị khỏi mạng LAN hoàn toàn. Khi chặn thành công, cảm biến

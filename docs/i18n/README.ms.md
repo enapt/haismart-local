@@ -81,8 +81,8 @@ pilihan **Eco**, pilihan **kedudukan bilah** jika unit anda menerbitkannya, pend
 yang menamakan kerosakan itu berserta kod yang dipaparkan unit anda, **pembersihan sendiri** (sebuah
 butang dan sebuah penderia), **kuasa** dan **tenaga** jika unit anda melaporkannya, **kualiti udara**
 jika unit anda mempunyai penderianya, **peringatan tukar penapis** jika unit anda menyimpannya, serta
-diagnostik: **ID Model**, **Sambungan awan** (sama ada penghawa dingin masih boleh menghubungi pelayan
-Haier — berguna jika anda menyekatnya), dan **Kunci setempat**.
+diagnostik: **ID Model** dan **Sambungan awan** (sama ada penghawa dingin masih boleh menghubungi
+pelayan Haier — berguna jika anda menyekatnya).
 
 Yang muncul bergantung pada model anda: integrasi membaca model unit anda sendiri dan hanya
 menawarkan apa yang unit itu benar-benar ada. Senarai penuh:

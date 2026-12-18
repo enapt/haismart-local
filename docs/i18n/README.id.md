@@ -78,8 +78,8 @@ dalam** dan **luar ruangan**, **sakelar** (Kuat, Senyap, Kesehatan, Tidur, Lampu
 menyebutkan nama kerusakan beserta kode yang ditampilkan unit Anda, **pembersihan mandiri** (sebuah
 tombol dan sebuah sensor), **daya** dan **energi** bila unit Anda melaporkannya, **kualitas udara**
 bila unit Anda punya sensornya, **pengingat ganti filter** bila unit Anda menyimpannya, ditambah
-diagnostik: **ID Model**, **Koneksi cloud** (apakah AC masih dapat menghubungi server Haier —
-berguna jika Anda memblokirnya), dan **Kunci lokal**.
+diagnostik: **ID Model** dan **Koneksi cloud** (apakah AC masih dapat menghubungi server Haier —
+berguna jika Anda memblokirnya).
 
 Yang muncul bergantung pada model Anda: integrasi membaca model unit Anda sendiri dan hanya
 menawarkan yang benar-benar dimiliki unit itu. Daftar lengkapnya ada di
@@ -176,8 +176,9 @@ berfungsi:
 - **Atau blokir akses internet perangkat** di router Anda. Kuncinya berhenti berubah dan yang Anda
   miliki tetap berlaku. Kendali lokal tidak terpengaruh dalam kedua kasus.
 
-Sebelum memblokir, **simpan kuncinya dulu**: aktifkan sensor diagnostik *Kunci lokal* di halaman
-perangkat — nilainya adalah kunci itu, dan ikut tersimpan dalam cadangan Home Assistant. Aturan
+Sebelum memblokir, **simpan kuncinya dulu**: pada entri perangkat, pilih **Konfigurasi ulang →
+Tampilkan kunci lokal** — kunci ditampilkan tanpa mengubah apa pun, dan kunci itu juga tersimpan
+dalam setiap cadangan Home Assistant. Aturan
 yang paling sederhana dan terbukti berhasil adalah menolak lalu lintas ke `43.156.75.60`, gateway
 Haier; biarkan LAN tetap terbuka, karena Home Assistant masih memerlukan port 56800. Jangan memakai
 fitur router bernama "MAC filtering" atau "IP filtering" — fitur itu sering memutus perangkat dari

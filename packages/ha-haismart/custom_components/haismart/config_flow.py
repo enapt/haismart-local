@@ -97,7 +97,7 @@ from haismart_hrdp.appliance import (
 )
 from haismart_hrdp.laundry import layout_for
 
-from .cloud_transport import async_cloud_transport
+from .cloud_transport import async_cloud_transport, key_service_lock
 from .const import (
     AC_DEVICE_CLASSES,
     APPLIANCE_KIND_CHOICES,
@@ -582,34 +582,35 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
         """
         self._account_tried = True
         wanted = _clean_device_id(device_id)
-        for stored in self._stored_accounts():
-            cloud = await self._async_cloud_from_stored(stored)
-            if cloud is None:
-                continue
-            self._cloud = cloud
-            self._cloud_data = _signed_in_data(stored, cloud)
-            try:
-                self._devices = await cloud.list_devices_v2()
-            except (CloudError, OSError, RuntimeError, TimeoutError) as err:
-                _LOGGER.debug("stored account signed in, but the device list failed: %s", err)
+        async with key_service_lock(self.hass):
+            for stored in self._stored_accounts():
+                cloud = await self._async_cloud_from_stored(stored)
+                if cloud is None:
+                    continue
+                self._cloud = cloud
+                self._cloud_data = _signed_in_data(stored, cloud)
+                try:
+                    self._devices = await cloud.list_devices_v2()
+                except (CloudError, OSError, RuntimeError, TimeoutError) as err:
+                    _LOGGER.debug("stored account signed in, but the device list failed: %s", err)
+                    return True
+                picked = next(
+                    (d for d in self._devices if _clean_device_id(d.device_id) == wanted), None
+                )
+                if picked is None:
+                    self._cloud = None
+                    self._cloud_data = {}
+                    self._devices = []
+                    continue
+                self._picked = picked
+                self._absorb_picked(picked)
+                if picked.name:
+                    self._discovered[CONF_NAME] = picked.name
+                _LOGGER.info(
+                    "using the Haier account already configured to set up %s -- no key needed",
+                    device_id,
+                )
                 return True
-            picked = next(
-                (d for d in self._devices if _clean_device_id(d.device_id) == wanted), None
-            )
-            if picked is None:
-                self._cloud = None
-                self._cloud_data = {}
-                self._devices = []
-                continue
-            self._picked = picked
-            self._absorb_picked(picked)
-            if picked.name:
-                self._discovered[CONF_NAME] = picked.name
-            _LOGGER.info(
-                "using the Haier account already configured to set up %s -- no key needed",
-                device_id,
-            )
-            return True
         _LOGGER.debug(
             "%s is not on any account already configured; asking for its key instead", device_id
         )
@@ -718,20 +719,25 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Add another appliance using the account already configured, without signing in again."""
-        stored = self._stored_cloud_data()
-        cloud = await self._async_cloud_from_stored(stored) if stored else None
-        if stored is None or cloud is None:
+        # One hold, from minting the token to sharing it: a sign-in that finished while the device
+        # list was on its way would otherwise be overwritten by the older credentials used here.
+        async with key_service_lock(self.hass):
+            stored = self._stored_cloud_data()
+            cloud = await self._async_cloud_from_stored(stored) if stored else None
+            if stored is not None and cloud is not None:
+                self._cloud = cloud
+                self._cloud_data = _signed_in_data(stored, cloud)
+                try:
+                    self._devices = await cloud.list_devices_v2()
+                except (CloudError, OSError, RuntimeError, TimeoutError) as err:
+                    _LOGGER.warning("the configured account's device list failed: %s", err)
+                    cloud = None
+                else:
+                    self._async_share_account(self._devices, self._cloud_data)
+        if cloud is None:
             # Do not dead-end and do not pretend: send them to the sign-in form with the reason.
             # The stored refreshToken is durable but not eternal, and it is also what a sign-in
             # elsewhere can invalidate.
-            self._login_error = "account_expired"
-            return await self.async_step_login()
-        self._cloud = cloud
-        self._cloud_data = _signed_in_data(stored, cloud)
-        try:
-            self._devices = await self._cloud.list_devices_v2()
-        except (CloudError, OSError, RuntimeError, TimeoutError) as err:
-            _LOGGER.warning("the configured account's device list failed: %s", err)
             self._login_error = "account_expired"
             return await self.async_step_login()
         if not self._devices:
@@ -739,7 +745,6 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
             # there is no name to give here -- "Signed in as , but..." is how a placeholder that
             # has nothing to say reads to a user.
             return self.async_abort(reason="account_no_devices")
-        self._async_share_account(self._devices, self._cloud_data)
         return await self.async_step_pick_device()
 
     async def async_step_login(
@@ -755,13 +760,24 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
         placeholders: dict[str, str] = {}
         if user_input is not None:
             zone = str(user_input.get(CONF_ZONE_INFO, "")).strip().lstrip("+")
+            list_error: Exception | None = None
             try:
-                self._cloud, self._cloud_data = await _async_login_cloud(
-                    user_input[CONF_USERNAME],
-                    user_input[CONF_PASSWORD],
-                    zone,
-                    transport=async_cloud_transport(self.hass),
-                )
+                async with key_service_lock(self.hass):
+                    self._cloud, self._cloud_data = await _async_login_cloud(
+                        user_input[CONF_USERNAME],
+                        user_input[CONF_PASSWORD],
+                        zone,
+                        transport=async_cloud_transport(self.hass),
+                    )
+                    try:
+                        self._devices = await self._cloud.list_devices_v2()
+                    except (CloudError, OSError, RuntimeError, TimeoutError) as err:
+                        list_error = err
+                    else:
+                        # This sign-in issued a new terminal identity; hand it to every appliance
+                        # already configured on the same account before going on, so none of them
+                        # is left holding the superseded one.
+                        self._async_share_account(self._devices, self._cloud_data)
             except CloudAuthError as err:
                 # Do not collapse every sign-in failure into "check all three fields". The region is
                 # the one the user cannot look up, and Haier reports a right-password-wrong-region
@@ -775,21 +791,15 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.debug("cloud sign-in transport failure: %s", err)
                 errors["base"] = "cloud_unreachable"
             else:
-                try:
-                    self._devices = await self._cloud.list_devices_v2()
-                except (CloudError, OSError, RuntimeError, TimeoutError) as err:
+                if list_error is not None:
                     # Signed in fine; the DEVICE LIST failed. Telling the user to check
                     # credentials
                     # that were just proven correct sends them in exactly the wrong direction.
-                    _LOGGER.warning("signed in, but the device list failed: %s", err)
+                    _LOGGER.warning("signed in, but the device list failed: %s", list_error)
                     errors["base"] = "cannot_connect_cloud"
-                    placeholders = {"error": str(err)[:120]}
+                    placeholders = {"error": str(list_error)[:120]}
                 else:
                     if self._devices:
-                        # This sign-in issued a new terminal identity; hand it to every appliance
-                        # already configured on the same account before going on, so none of them
-                        # is left holding the superseded one.
-                        self._async_share_account(self._devices, self._cloud_data)
                         return await self.async_step_pick_device()
                     # Sign-in SUCCEEDED and the account simply has no devices. Re-showing the form
                     # as an error invites the user to retype credentials forever and throws away the
@@ -932,9 +942,10 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.warning("could not fetch the digital model for %s: %s", device_id, err)
         # localKey from the cloud gateway — the whole point: no paste
         try:
-            self._local_key, self._localkey_version = await _async_fetch_localkey(
-                self.hass, self._cloud_data, device_id
-            )
+            async with key_service_lock(self.hass):
+                self._local_key, self._localkey_version = await _async_fetch_localkey(
+                    self.hass, self._cloud_data, device_id
+                )
         except (GatewayError, KeyError, OSError, RuntimeError, TimeoutError) as err:
             # was silently swallowed, so neither the user nor the log knew anything had gone wrong
             _LOGGER.warning("could not fetch the localKey for %s: %s", device_id, err)
@@ -1071,9 +1082,10 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
         """Try the cloud key fetch once more, then continue as normal."""
         device_id = self._discovered[CONF_DEVICE_ID]
         try:
-            self._local_key, self._localkey_version = await _async_fetch_localkey(
-                self.hass, self._cloud_data, device_id
-            )
+            async with key_service_lock(self.hass):
+                self._local_key, self._localkey_version = await _async_fetch_localkey(
+                    self.hass, self._cloud_data, device_id
+                )
         except (GatewayError, KeyError, OSError, RuntimeError, TimeoutError) as err:
             _LOGGER.warning("retrying the localKey fetch for %s failed: %s", device_id, err)
             self._local_key = None
@@ -1170,9 +1182,10 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                 identify=data.get(CONF_IDENTIFY),
                 transport=async_cloud_transport(self.hass),
             )
-            cloud.access_token = (
-                await cloud.refresh_token(data[CONF_REFRESH_TOKEN])
-            ).access_token
+            async with key_service_lock(self.hass):
+                cloud.access_token = (
+                    await cloud.refresh_token(data[CONF_REFRESH_TOKEN])
+                ).access_token
             rows = await cloud.list_ac_products(model=model)
         except (CloudError, KeyError, OSError, RuntimeError, TimeoutError, ValueError) as err:
             _LOGGER.debug("region catalogue lookup failed for %r: %s", model, err)
@@ -1638,12 +1651,15 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             zone = str(user_input.get(CONF_ZONE_INFO, "")).strip().lstrip("+")
             try:
-                _cloud, cloud_data = await _async_login_cloud(
-                    user_input[CONF_USERNAME],
-                    user_input[CONF_PASSWORD],
-                    zone,
-                    transport=async_cloud_transport(self.hass),
-                )
+                async with key_service_lock(self.hass):
+                    _cloud, cloud_data = await _async_login_cloud(
+                        user_input[CONF_USERNAME],
+                        user_input[CONF_PASSWORD],
+                        zone,
+                        transport=async_cloud_transport(self.hass),
+                    )
+                    # Same sign-in, same consequence for everyone else on the account.
+                    await self._async_share_after_login(_cloud, cloud_data)
             except CloudAuthError as err:
                 errors["base"] = _login_error_for(err)
                 placeholders = {"username": user_input[CONF_USERNAME], "zone": zone}
@@ -1651,8 +1667,6 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.warning("attaching cloud credentials failed: %s", err)
                 errors["base"] = "cloud_unreachable"
             else:
-                # Same sign-in, same consequence for everyone else on the account.
-                await self._async_share_after_login(_cloud, cloud_data)
                 return self.async_update_reload_and_abort(entry, data_updates=cloud_data)
         # The region an account already reported for itself beats Home Assistant's country, which
         # says where the installation is rather than where the account was registered. Measured
@@ -1707,29 +1721,31 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
         """
         entry = self._get_reauth_entry()
         device_id = entry.data[CONF_DEVICE_ID]
-        for stored in self._stored_accounts(exclude_entry_id=entry.entry_id):
-            cloud = await self._async_cloud_from_stored(stored)
-            if cloud is None:
-                continue
-            creds = {**stored, CONF_ACCESS_TOKEN: cloud.access_token}
-            try:
-                local_key, version = await _async_fetch_localkey(self.hass, creds, device_id)
-            except (GatewayError, KeyError, OSError, RuntimeError, TimeoutError) as err:
-                _LOGGER.debug(
-                    "another appliance's account could not re-key %s either: %s", device_id, err
+        async with key_service_lock(self.hass):
+            for stored in self._stored_accounts(exclude_entry_id=entry.entry_id):
+                cloud = await self._async_cloud_from_stored(stored)
+                if cloud is None:
+                    continue
+                creds = {**stored, CONF_ACCESS_TOKEN: cloud.access_token}
+                try:
+                    local_key, version = await _async_fetch_localkey(self.hass, creds, device_id)
+                except (GatewayError, KeyError, OSError, RuntimeError, TimeoutError) as err:
+                    _LOGGER.debug(
+                        "another appliance's account could not re-key %s either: %s", device_id, err
+                    )
+                    continue
+                _LOGGER.info(
+                    "re-keyed %s from the account another appliance holds; nothing to ask",
+                    device_id,
                 )
-                continue
-            _LOGGER.info(
-                "re-keyed %s from the account another appliance holds; nothing to ask", device_id
-            )
-            return self.async_update_reload_and_abort(
-                entry,
-                data_updates={
-                    CONF_LOCAL_KEY: local_key,
-                    CONF_LOCALKEY_VERSION: version,
-                    **creds,
-                },
-            )
+                return self.async_update_reload_and_abort(
+                    entry,
+                    data_updates={
+                        CONF_LOCAL_KEY: local_key,
+                        CONF_LOCALKEY_VERSION: version,
+                        **creds,
+                    },
+                )
         return self.async_show_menu(
             step_id="reauth", menu_options=["reauth_cloud", "reauth_confirm"]
         )
@@ -1746,18 +1762,19 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
             device_id = entry.data[CONF_DEVICE_ID]
             _cloud: HaierCloud | None = None
             try:
-                _cloud, cloud_data = await _async_login_cloud(
-                    user_input[CONF_USERNAME],
-                    user_input[CONF_PASSWORD],
-                    zone,
-                    transport=async_cloud_transport(self.hass),
-                )
-                local_key, version = await _async_fetch_localkey(
-                    self.hass, cloud_data, device_id
-                )
-                # This sign-in superseded the terminal every other appliance on the account is
-                # using. Repairing one air conditioner must not be what breaks the next.
-                await self._async_share_after_login(_cloud, cloud_data)
+                async with key_service_lock(self.hass):
+                    _cloud, cloud_data = await _async_login_cloud(
+                        user_input[CONF_USERNAME],
+                        user_input[CONF_PASSWORD],
+                        zone,
+                        transport=async_cloud_transport(self.hass),
+                    )
+                    local_key, version = await _async_fetch_localkey(
+                        self.hass, cloud_data, device_id
+                    )
+                    # This sign-in superseded the terminal every other appliance on the account is
+                    # using. Repairing one air conditioner must not be what breaks the next.
+                    await self._async_share_after_login(_cloud, cloud_data)
             except CloudAuthError as err:
                 errors["base"] = _login_error_for(err)
                 placeholders = {"username": user_input[CONF_USERNAME], "zone": zone}

@@ -6,7 +6,10 @@ entity blanked after a write, a hold that never reset, a reauth demanded for a n
 from __future__ import annotations
 
 import asyncio
+import itertools
+import time
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -30,6 +33,8 @@ from test_water_heater import (
 from test_water_heater import _setup as _setup_water_heater
 
 from custom_components.haismart import discovery
+from custom_components.haismart.cloud_transport import key_service_lock
+from custom_components.haismart.config_flow import HaismartConfigFlow
 from custom_components.haismart.const import (
     CONF_LOCALKEY_VERSION,
     DOMAIN,
@@ -351,3 +356,224 @@ async def test_a_decoded_read_ends_the_outage_run(hass: HomeAssistant, mock_uss)
     await coordinator.async_refresh()
     assert coordinator.last_update_success
     assert coordinator._outage_since is None
+
+
+# --- several appliances whose keys rotate together ----------------------------------------------
+
+
+class _OneRequestAtATime:
+    """A model of the suspected collision: Haier answers a terminal's latest request only.
+
+    Every entry added from one account carries the same CLIENTID and refreshToken, so to Haier they
+    are one terminal. Here a newer token or a newer request silences the one before it, which is a
+    hypothesis: it reproduces the timeouts seen when keys rotate together, not Haier's own code.
+    """
+
+    def __init__(self) -> None:
+        self.uses = 0
+        self._minted = self._asked = ""
+        self._tokens = (f"tok-{n}" for n in itertools.count())
+
+    async def refresh_token(self, _token):
+        self.uses += 1
+        self._minted = mine = next(self._tokens)
+        await asyncio.sleep(0.01)
+        return SimpleNamespace(access_token=mine, refresh_token="", client_id="", identify="")
+
+    def fetch(self, creds, device_id, *, timeout):
+        # A plain function, not a Mock: the test harness runs a Mock inline, so nothing overlaps.
+        self.uses += 1
+        self._asked = device_id
+        time.sleep(0.08)
+        if creds.access_token != self._minted or device_id != self._asked:
+            raise GatewayError(f"no localKey response within {timeout}s for {device_id}")
+        return LocalKey(key="0123456789abcdef0123456789abcdef", version=5)
+
+
+async def test_keys_that_rotate_together_are_all_re_fetched(hass: HomeAssistant, mock_uss) -> None:
+    coordinators = []
+    for n in range(4):
+        entry = _gateway_entry(refresh_token="rt-durable", device_id=f"A1B2C3D4E50{n}")
+        coordinators.append(await _setup_entry(hass, entry))
+    haier = _OneRequestAtATime()
+    with patch(REFRESH, side_effect=haier.refresh_token), patch(GATEWAY, haier.fetch):
+        healed = await asyncio.gather(*(c._async_gateway_refresh() for c in coordinators))
+    assert healed == [True] * 4
+
+
+async def test_a_reauth_does_not_overtake_another_appliances_refresh(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    refreshing = await _setup_entry(
+        hass, _gateway_entry(refresh_token="rt-durable", device_id="A1B2C3D4E501")
+    )
+    stuck = _gateway_entry(refresh_token="rt-durable", device_id="A1B2C3D4E502")
+    await _setup_entry(hass, stuck)
+    haier = _OneRequestAtATime()
+    flow = "custom_components.haismart.config_flow"
+    with (
+        patch(REFRESH, side_effect=haier.refresh_token),
+        patch(GATEWAY, haier.fetch),
+        patch(f"{flow}.HaierCloud.refresh_token", side_effect=haier.refresh_token),
+        patch(f"{flow}.get_localkey_via_gateway", haier.fetch),
+    ):
+        refresh = hass.async_create_task(refreshing._async_gateway_refresh())
+        await asyncio.sleep(0)
+        stuck.async_start_reauth(hass)
+        assert await refresh
+        await hass.async_block_till_done()
+    assert not hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert stuck.data[CONF_LOCALKEY_VERSION] == 5
+
+
+@pytest.mark.parametrize("path", ["reauth_cloud", "reconfigure_cloud", "login"])
+async def test_a_refresh_does_not_undo_a_sign_in(hass: HomeAssistant, mock_uss, path: str) -> None:
+    """A sign-in replaces the account's credentials on every entry. A refresh running meanwhile
+    must not write the ones it started with back over them."""
+    neighbour = _gateway_entry(refresh_token="rt-old", device_id="A1B2C3D4E501")
+    coordinator = await _setup_entry(hass, neighbour)
+    # Signing in from "reconfigure" is offered only to an appliance that has no account yet.
+    account = {} if path == "reconfigure_cloud" else {"refresh_token": "rt-old"}
+    mine = _gateway_entry(device_id="A1B2C3D4E502", **account)
+    await _setup_entry(hass, mine)
+    flow = "custom_components.haismart.config_flow"
+    refreshes = []
+
+    async def slow_refresh(_token):
+        await asyncio.sleep(0.05)
+        return SimpleNamespace(access_token="tok-refreshed", refresh_token="", identify="")
+
+    async def list_devices():
+        refreshes.append(hass.async_create_task(coordinator._async_gateway_refresh()))
+        await asyncio.sleep(0.01)
+        return [
+            SimpleNamespace(device_id=f"A1B2C3D4E50{n}", name=f"AC {n}", model="", uplus_id="",
+                            prod_no="", device_type="", online=True)
+            for n in (1, 2, 3)
+        ]
+
+    signed_in = SimpleNamespace(access_token="tok-new", list_devices_v2=list_devices)
+    issued = SimpleNamespace(refresh_token="rt-new", access_token="tok-new", client_id="C" * 32,
+                             raw={"zoneInfo": "66"}, identify="1")
+    key = LocalKey(key="0123456789abcdef0123456789abcdef", version=5)
+    flows = hass.config_entries.flow
+    with (
+        patch(REFRESH, side_effect=slow_refresh),
+        patch(GATEWAY, return_value=key),
+        patch(f"{flow}.HaierCloud.login", return_value=(signed_in, issued)),
+        patch(f"{flow}._async_fetch_localkey", return_value=(key.key, key.version)),
+    ):
+        if path == "login":
+            menu = await flows.async_init(DOMAIN, context={"source": "user"})
+        elif path == "reconfigure_cloud":
+            menu = await mine.start_reconfigure_flow(hass)
+        else:
+            with patch(f"{flow}.HaierCloud.refresh_token",
+                       side_effect=CloudConnectionError("down")):
+                mine.async_start_reauth(hass)
+                await hass.async_block_till_done()
+            menu = flows.async_progress_by_handler(DOMAIN)[0]
+        await flows.async_configure(menu["flow_id"], {"next_step_id": path})
+        await flows.async_configure(
+            menu["flow_id"], {"username": "a@example.com", "password": "pw", "zone_info": "66"}
+        )
+        assert refreshes, "the refresh never overlapped the sign-in"
+        assert all(await asyncio.gather(*refreshes))
+        await hass.async_block_till_done()
+    assert neighbour.data["refresh_token"] == "rt-new"
+    assert neighbour.data["cloud_client_id"] == "C" * 32
+
+
+_OTHER = "A1B2C3D4E502"
+
+
+def _flow(hass: HomeAssistant) -> HaismartConfigFlow:
+    flow = HaismartConfigFlow()
+    flow.hass = hass
+    flow.context = {}
+    flow._discovered = {"device_id": _OTHER, "host": "192.168.1.51"}
+    flow._cloud_data = {
+        "refresh_token": "rt-durable", "access_token": "tok-abc",
+        "cloud_client_id": "A1B2C3D4E5F6A1B2C3D4E5F6A1B2C3D4", "zone_info": "66",
+    }
+    flow._async_finish_or_ask_host = AsyncMock()
+    return flow
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        lambda hass, _: _flow(hass).async_step_account(),
+        lambda hass, _: _flow(hass)._async_adopt_stored_account(_OTHER),
+        lambda hass, _: _flow(hass)._async_setup_cloud_device(_OTHER, None),
+        lambda hass, _: _flow(hass).async_step_key_retry(),
+        lambda hass, _: _flow(hass)._async_region_product_code("AS25"),
+        lambda _, coordinator: coordinator.async_fresh_shadow(),
+        lambda _, coordinator: coordinator.async_topup_identity(),
+        lambda _, coordinator: coordinator._async_account_published_model(),
+    ],
+    ids=["add-from-account", "add-discovered", "fetch-key", "retry-key", "catalogue",
+         "diagnostics", "identity", "published-model"],
+)
+async def test_nothing_else_overtakes_a_refresh(hass: HomeAssistant, mock_uss, other) -> None:
+    """Whatever else uses the account waits for a key that is on its way."""
+    entry = _gateway_entry(refresh_token="rt-durable", device_id="A1B2C3D4E501")
+    coordinator = await _setup_entry(hass, entry)
+    haier = _OneRequestAtATime()
+    cloud = "custom_components.haismart.config_flow.HaierCloud"
+    with (
+        patch(REFRESH, side_effect=haier.refresh_token),
+        patch(GATEWAY, haier.fetch),
+        patch("custom_components.haismart.config_flow.get_localkey_via_gateway", haier.fetch),
+        patch(f"{cloud}.list_devices_v2", return_value=[]),
+        patch(f"{cloud}.list_ac_products", return_value=[]),
+        patch(f"{cloud}.get_digital_model", return_value={}),
+    ):
+        refresh = hass.async_create_task(coordinator._async_gateway_refresh())
+        await asyncio.sleep(0.04)
+        await other(hass, coordinator)
+        assert await refresh
+    assert haier.uses > 2, "the other caller never reached Haier"
+
+
+@pytest.mark.parametrize("step", ["account", "login"])
+async def test_a_slow_device_list_does_not_undo_a_newer_sign_in(
+    hass: HomeAssistant, mock_uss, step: str
+) -> None:
+    """Adding an appliance shares its credentials once the device list arrives. If someone signs
+    in again while that list is on its way, the newer credentials are the ones to keep."""
+    entry = _gateway_entry(refresh_token="rt-old", device_id="A1B2C3D4E501")
+    await _setup_entry(hass, entry)
+    device = SimpleNamespace(device_id="A1B2C3D4E501")
+    newer = {"refresh_token": "rt-newer", "access_token": "tok-newer", "cloud_client_id": "D" * 32}
+
+    async def slow_list():
+        await asyncio.sleep(0.05)
+        return [device]
+
+    async def quick_list():
+        return [device]
+
+    async def sign_in_again():
+        async with key_service_lock(hass):
+            await _flow(hass)._async_share_after_login(
+                SimpleNamespace(list_devices_v2=quick_list), newer
+            )
+
+    adding = _flow(hass)
+    adding.async_step_pick_device = AsyncMock()
+    cloud = SimpleNamespace(access_token="tok-first", identify="", list_devices_v2=slow_list)
+    first = {"refresh_token": "rt-first", "access_token": "tok-first", "cloud_client_id": "C" * 32}
+    typed = {"username": "a@example.com", "password": "pw", "zone_info": "66"}
+    with (
+        patch.object(adding, "_async_cloud_from_stored", return_value=cloud),
+        patch("custom_components.haismart.config_flow._async_login_cloud",
+              return_value=(cloud, first)),
+    ):
+        run = adding.async_step_login(typed) if step == "login" else adding.async_step_account()
+        task = hass.async_create_task(run)
+        await asyncio.sleep(0.01)
+        await sign_in_again()
+        await task
+    adding.async_step_pick_device.assert_awaited_once()
+    assert entry.data["refresh_token"] == "rt-newer"

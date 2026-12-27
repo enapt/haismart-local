@@ -436,32 +436,27 @@ Protocol details, if you want to dig in: [`PROTOCOL.md`](PROTOCOL.md).
 
 ## Credits
 
-- [**@darkdiamond**](https://github.com/darkdiamond) — the multi-device support: a second report
-  layout, the self-describing digital model, heat mode, horizontal swing, the sign-in country
-  picker, localisation and this repo's CI
-- [**@nutkkc**](https://github.com/nutkkc) — the central-cabinet work: captures, diagnostics and
-  patient hardware testing of the one-setting-at-a-time control path, the vanes and the running
-  telemetry on a `0d012` roof cabinet. ขอบคุณมาก 🙏
-- [**@kucau0901**](https://github.com/kucau0901) (Yusri Salleh) — the first laundry appliance: the
-  HWD140 twin washer + dryer read from both of its status reports with English labels for every
-  state, its opt-in controls and the safety gates around them, the "what kind of appliance is
-  this?" question at setup that keeps a non-AC from ever getting a thermostat, and the raw values
-  behind his [laundry dashboard card](https://github.com/kucau0901/haismart-laundry-card).
-  Terima kasih banyak 🙏
+### Contributors
 
-Earlier independent work on Haier's local protocols:
-
-- [bstuff/haier-ac-remote](https://github.com/bstuff/haier-ac-remote) and
-  [roeij/py-haier-ac-remote](https://github.com/roeij/py-haier-ac-remote) — early port-56800 work
-- [KoalaBear84/HaierAC](https://github.com/KoalaBear84/HaierAC) — protocol logging, session behaviour
-- [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner)
-  — SmartAir2 units and a valuable compatibility list
-- [paveldn/haier-esphome](https://github.com/paveldn/haier-esphome) — the e++ frame layer
-- [banto6/haier](https://github.com/banto6/haier) — the mainland-China cloud
-- [Andre0512/hon](https://github.com/Andre0512/hon) / [pyhOn](https://github.com/Andre0512/pyhOn) —
-  the hOn platform
+| Who | What they brought |
+|---|---|
+| [**@darkdiamond**](https://github.com/darkdiamond) | Support for more than one model: a second report layout, the self-describing digital model, heat mode and horizontal swing. Also the sign-in country picker, localisation and this repo's CI. |
+| [**@nutkkc**](https://github.com/nutkkc) | Central cabinets: captures, diagnostics and patient hardware testing on a `0d012` roof cabinet, covering the one-setting-at-a-time controls, the vanes and the running telemetry. ขอบคุณมาก 🙏 |
+| [**@kucau0901**](https://github.com/kucau0901) (Yusri Salleh) | The first laundry appliance, an HWD140 twin washer + dryer, with its opt-in controls and safety gates. Also the "what kind of appliance is this?" question at setup, and the raw values behind the [laundry dashboard card](https://github.com/kucau0901/haismart-laundry-card). Terima kasih banyak 🙏 |
+| [**@waqaskhawaja**](https://github.com/waqaskhawaja) | Several appliances on one account: they now take turns with Haier's service instead of cutting each other's requests off. |
 
 And to everyone who opens an issue, reports a model, or stars the repo. ⭐
+
+### Earlier work on Haier's protocols
+
+| Project | What it covers |
+|---|---|
+| [bstuff/haier-ac-remote](https://github.com/bstuff/haier-ac-remote), [roeij/py-haier-ac-remote](https://github.com/roeij/py-haier-ac-remote) | Early port-56800 work |
+| [KoalaBear84/HaierAC](https://github.com/KoalaBear84/HaierAC) | Protocol logging, session behaviour |
+| [oxystin/homebridge-haier-air-conditioner](https://github.com/oxystin/homebridge-haier-air-conditioner) | SmartAir2 units and a valuable compatibility list |
+| [paveldn/haier-esphome](https://github.com/paveldn/haier-esphome) | The e++ frame layer |
+| [banto6/haier](https://github.com/banto6/haier) | The mainland-China cloud |
+| [Andre0512/hon](https://github.com/Andre0512/hon), [pyhOn](https://github.com/Andre0512/pyhOn) | The hOn platform |
 
 ## How sign-in works
 

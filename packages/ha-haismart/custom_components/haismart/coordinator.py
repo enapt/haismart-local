@@ -16,6 +16,7 @@ ConfigEntryAuthFailed so HA starts a reauth flow for the new key.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 from collections import deque
@@ -4007,8 +4008,8 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
         try:
             async with asyncio.timeout(_SHADOW_REFRESH_TIMEOUT):
-                cloud = await self._async_account_cloud()
-                model = await cloud.get_digital_model(self.device_id)
+                async with self._async_account_cloud() as cloud:
+                    model = await cloud.get_digital_model(self.device_id)
         except (CloudError, KeyError, OSError, RuntimeError, TimeoutError, ValueError) as err:
             _LOGGER.debug("no fresh shadow for %s: %s", self.device_id, err)
             return None
@@ -4044,11 +4045,11 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if not self.config_entry.data.get(CONF_CLOUD_CLIENT_ID):
             return False
         try:
-            cloud = await self._async_account_cloud()
-            device = next(
-                (d for d in await cloud.list_devices_v2()
-                 if d.device_id.upper() == self.device_id.upper()), None
-            )
+            async with self._async_account_cloud() as cloud:
+                device = next(
+                    (d for d in await cloud.list_devices_v2()
+                     if d.device_id.upper() == self.device_id.upper()), None
+                )
         except (CloudError, KeyError, OSError, RuntimeError, TimeoutError, ValueError) as err:
             _LOGGER.debug("could not top up identity for %s: %s", self.device_id, err)
             return False
@@ -4096,11 +4097,13 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.device_type = learned.get(CONF_DEVICE_TYPE, self.device_type)
         return True
 
-    async def _async_account_cloud(self) -> HaierCloud:
+    @contextlib.asynccontextmanager
+    async def _async_account_cloud(self) -> AsyncIterator[HaierCloud]:
         """A client signed in with this entry's account. Raises when the account does not answer.
 
-        The credentials are read once it is our turn (see :func:`key_service_lock`): a sign-in
-        that finished while this waited has replaced the ones the entry held before.
+        It is this caller's turn (see :func:`key_service_lock`) until the block ends, so ask
+        everything inside it: the next sign-in ends this token. The credentials are read once the
+        turn starts, since a sign-in that finished while this waited has replaced the older ones.
         """
         async with key_service_lock(self.hass):
             data = self.config_entry.data
@@ -4114,24 +4117,24 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             cloud.access_token = (
                 await cloud.refresh_token(data[CONF_REFRESH_TOKEN])
             ).access_token
-        return cloud
+            yield cloud
 
     async def _async_account_published_model(self) -> dict[str, Any] | None:
         """The published model via the signed-in account's resource service, or ``None``."""
         if not self.config_entry.data.get(CONF_CLOUD_CLIENT_ID):
             return None
         try:
-            cloud = await self._async_account_cloud()
-            device = next(
-                (d for d in await cloud.list_devices_v2()
-                 if d.device_id.upper() == self.device_id.upper()), None
-            )
-            if device is None or not (device.model and device.uplus_id):
-                return None
-            return await cloud.get_device_config(
-                device.model, device.uplus_id,
-                prod_no=device.prod_no or "", device_type=device.device_type or "",
-            )
+            async with self._async_account_cloud() as cloud:
+                device = next(
+                    (d for d in await cloud.list_devices_v2()
+                     if d.device_id.upper() == self.device_id.upper()), None
+                )
+                if device is None or not (device.model and device.uplus_id):
+                    return None
+                return await cloud.get_device_config(
+                    device.model, device.uplus_id,
+                    prod_no=device.prod_no or "", device_type=device.device_type or "",
+                )
         except (CloudError, OSError, RuntimeError, TimeoutError, ValueError) as err:
             _LOGGER.debug("could not fetch the model rules for %s: %s", self.device_id, err)
             return None

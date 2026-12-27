@@ -28,12 +28,14 @@ def key_service_lock(hass: HomeAssistant) -> asyncio.Lock:
     """The lock held around every use of an account that Haier may answer only one of at a time.
 
     Entries added from one account share its CLIENTID and refreshToken, so Haier sees a single
-    terminal however many appliances there are. Keys can rotate together, and refreshes that
-    overlapped then timed out without a reply. Haier's own app keeps one gateway session per
-    terminal and shares one token refresh; each fetch here opens its own session under the same
-    client ID, and two at once is what the app never does. Whether the second session or the newer
-    token is what silences the first is not known, so minting a token, fetching the key with it and
-    storing a new sign-in on the entries all take turns.
+    terminal however many appliances there are, and a token minted for one ends the token the
+    others hold: Haier answers a request that still carries it with "the token does not exist"
+    (retCode D00003). So a turn runs from minting a token until everything asked with it has been
+    answered, and, after a sign-in, until the entries hold the new credentials.
+
+    Key fetches that overlapped timed out without a reply instead. The replaced token would explain
+    that, but so could the second gateway session: each fetch opens its own under the same client
+    ID, where Haier's app keeps one.
 
     Not reentrant: never call one holder from another. Whoever waited for it reads the entry
     afterwards, and writes into what the entry holds then: the holder may have changed both.

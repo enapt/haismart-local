@@ -15,8 +15,13 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 from conftest import make_status_frame
-from haismart_extractor import GatewayConnectionError, GatewayError, LocalKey
-from haismart_extractor.cloud import CloudConnectionError
+from haismart_extractor import (
+    SEA_APP_CREDENTIALS,
+    GatewayConnectionError,
+    GatewayError,
+    LocalKey,
+)
+from haismart_extractor.cloud import CloudConnectionError, CloudError, HaierCloud
 from haismart_hrdp import LocalKeyRotated
 from homeassistant.components.water_heater import DOMAIN as WATER_HEATER_DOMAIN
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
@@ -720,3 +725,166 @@ async def test_a_slow_device_list_does_not_undo_a_newer_sign_in(
         await task
     adding.async_step_pick_device.assert_awaited_once()
     assert entry.data["refresh_token"] == "rt-newer"
+
+
+class _NewestTokenOnly:
+    """Haier's REST service as measured on 2026-12-27: a new token ends the one before it.
+
+    Two appliances of one account asked at the same moment; one was refused with retCode D00003,
+    "the token does not exist", because the other had signed in before its request arrived.
+    """
+
+    def __init__(self) -> None:
+        self.newest = "tok-newer"
+        self._tokens = (f"tok-{n}" for n in itertools.count())
+
+    async def refresh_token(self, _token):
+        self.newest = mine = next(self._tokens)
+        await asyncio.sleep(0.01)
+        return SimpleNamespace(access_token=mine, refresh_token="", client_id="", identify="")
+
+    def answers(self, value):
+        async def request(cloud, *_args, **_kwargs):
+            await asyncio.sleep(0.02)
+            if cloud.access_token != self.newest:
+                raise CloudError("retCode D00003: the token does not exist")
+            return value
+        return request
+
+    def patches(self):
+        """Every signed-in lookup, answered for the newest token only."""
+        listed = SimpleNamespace(device_id="A1B2C3D4E501", name="AC", model="AS25",
+                                 prod_no="AA0000000", uplus_id="F" * 64, device_type="02012",
+                                 online=True)
+        product = SimpleNamespace(model="AS25", product_code="AA0000000")
+        model = {"attributes": [{"name": "onOffStatus", "value": "true"}]}
+        return patch.multiple(
+            HaierCloud,
+            refresh_token=AsyncMock(side_effect=self.refresh_token),
+            list_devices_v2=self.answers([listed]),
+            get_digital_model=self.answers(model),
+            get_device_config=self.answers({**model, "invisible_attributes": []}),
+            list_ac_products=self.answers([product]),
+        )
+
+
+@pytest.mark.parametrize(
+    "lookup",
+    [
+        lambda _, coordinator: coordinator.async_fresh_shadow(),
+        lambda _, coordinator: coordinator.async_topup_identity(),
+        lambda _, coordinator: coordinator._async_account_published_model(),
+        lambda hass, _: _flow(hass)._async_region_product_code("AS25"),
+    ],
+    ids=["diagnostics", "identity", "published-model", "catalogue"],
+)
+async def test_a_lookup_is_answered_before_the_next_one_signs_in(
+    hass: HomeAssistant, mock_uss, lookup
+) -> None:
+    """Minting in turn is not enough: the next token ends this one while its request is out."""
+    mine, other = [
+        await _setup_entry(
+            hass, _gateway_entry(refresh_token="rt-durable", device_id=f"A1B2C3D4E50{n}")
+        )
+        for n in (1, 2)
+    ]
+    with _NewestTokenOnly().patches():
+        answered, others = await asyncio.gather(lookup(hass, mine), other.async_fresh_shadow())
+    assert answered
+    assert others
+
+
+async def test_an_appliance_added_after_another_signed_in_still_gets_its_model(
+    hass: HomeAssistant,
+) -> None:
+    """The token from this flow's sign-in is spent once any appliance on the account mints one."""
+    adding = _flow(hass)
+    adding._cloud = HaierCloud(SEA_APP_CREDENTIALS, adding._cloud_data["access_token"])
+    adding._picked = SimpleNamespace(model="AS25", uplus_id="F" * 64, prod_no="AA0000000",
+                                     device_type="02012")
+    haier = _NewestTokenOnly()
+    asked = []
+
+    def fetch(creds, device_id, *, timeout):
+        asked.append(creds.access_token)
+        return LocalKey(key="0123456789abcdef0123456789abcdef", version=5)
+
+    with (
+        haier.patches(),
+        patch("custom_components.haismart.config_flow.get_localkey_via_gateway", fetch),
+    ):
+        await adding._async_setup_cloud_device(_OTHER, None)
+    stored = json.loads(adding._cloud_data["digital_model"])
+    assert stored["attributes"]
+    assert "invisible_attributes" in stored, "the model's rules were refused"
+    assert asked == [haier.newest]
+
+
+@pytest.mark.parametrize("step", ["add", "retry"])
+async def test_nothing_signs_in_while_an_appliance_is_being_added(
+    hass: HomeAssistant, mock_uss, step: str
+) -> None:
+    other = await _setup_entry(
+        hass, _gateway_entry(refresh_token="rt-durable", device_id="A1B2C3D4E501")
+    )
+    adding = _flow(hass)
+    adding._cloud = HaierCloud(SEA_APP_CREDENTIALS, adding._cloud_data["access_token"])
+    haier = _NewestTokenOnly()
+
+    def fetch(creds, device_id, *, timeout):
+        time.sleep(0.05)  # in an executor, so whoever is not waiting signs in meanwhile
+        if creds.access_token != haier.newest:
+            raise GatewayError(f"no localKey response within {timeout}s for {device_id}")
+        return LocalKey(key="0123456789abcdef0123456789abcdef", version=5)
+
+    with (
+        haier.patches(),
+        patch("custom_components.haismart.config_flow.get_localkey_via_gateway", fetch),
+    ):
+        added = hass.async_create_task(
+            adding._async_setup_cloud_device(_OTHER, None) if step == "add"
+            else adding.async_step_key_retry()
+        )
+        await asyncio.sleep(0)
+        assert await other.async_fresh_shadow()
+        await added
+    assert adding._local_key == "0123456789abcdef0123456789abcdef"
+    assert ("digital_model" in adding._cloud_data) is (step == "add")
+
+
+async def test_a_wrong_account_is_still_named_while_another_appliance_waits(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    """The device list that explains a failed key fetch needs the token of that sign-in too."""
+    other = await _setup_entry(
+        hass, _gateway_entry(refresh_token="rt-durable", device_id="A1B2C3D4E501")
+    )
+    stuck = _gateway_entry(device_id="A1B2C3D4E509")
+    await _setup_entry(hass, stuck)
+    stuck.async_start_reauth(hass)
+    await hass.async_block_till_done()
+    flows = hass.config_entries.flow
+    flow_id = flows.async_progress_by_handler(DOMAIN)[0]["flow_id"]
+    await flows.async_configure(flow_id, {"next_step_id": "reauth_cloud"})
+    haier = _NewestTokenOnly()
+    waiting = []
+
+    async def refused(*_args):
+        waiting.append(hass.async_create_task(other.async_fresh_shadow()))
+        await asyncio.sleep(0.01)
+        raise GatewayError("gateway errNo=110")
+
+    signed_in = HaierCloud(SEA_APP_CREDENTIALS, haier.newest)
+    creds = {"refresh_token": "rt-new", "access_token": haier.newest,
+             "cloud_client_id": "C" * 32, "zone_info": "66"}
+    flow = "custom_components.haismart.config_flow"
+    with (
+        haier.patches(),
+        patch(f"{flow}._async_login_cloud", return_value=(signed_in, creds)),
+        patch(f"{flow}._async_fetch_localkey", side_effect=refused),
+    ):
+        result = await flows.async_configure(
+            flow_id, {"username": "a@example.com", "password": "pw", "zone_info": "66"}
+        )
+        assert await waiting[0]
+    assert result["errors"] == {"base": "device_not_on_account"}

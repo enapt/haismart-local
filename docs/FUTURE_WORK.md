@@ -21,33 +21,32 @@ keeps its own when it moves between the two sections. Expect the sequence to hav
 
 ## Open items
 
-### 86. Several appliances on one account take turns — why overlapping key fetches fail is not known, and the fix has not been seen on keys that rotate together
+### 86. Several appliances on one account take turns — a newer token ends the older one (measured); not yet seen on keys that rotate together
 
 **2026-12-26, PR #24 (@waqaskhawaja).** With several air conditioners on one account, keys that rotated
 at about the same time left some entries asking for a new sign-in, with `no localKey response within
 8.0s` in the log. Each of those fetched its key at the first try when reloaded on its own.
 
-**What ships.** One lock per Home Assistant is held while a token is minted and a key fetched with it,
-and until a new sign-in has been stored on the other entries. Everything that waited for it reads the
-entry's credentials afterwards, and writes into what the entry holds by then. Before that, a lookup that
-had started earlier could put the replaced key or sign-in back. An appliance being added fetches its
-key with a token minted in the same turn.
+**The cause, measured 2026-12-27 on two real units sharing one account.** Minting an access token ends
+the one minted before it. A request that arrives with the older token is refused with `retCode D00003`
+("the token does not exist, failed token validation"). Two lookups started at the same moment after a
+quiet minute lost one of the two in 3 of 3 tries. A second later, with connections already open, none was
+lost in 3 of 3, and none when they ran one after the other: the first request then arrives before the
+second token exists.
 
-**What is known about the cause.** Haier's app keeps one gateway session per install, hands a refreshed
-token to that session, shares one running refresh between callers, and does send several appliances'
-key requests without waiting for each reply. This integration opens a new session for each fetch,
-under the same client ID, so two at once is what the app never does. That is read from the app, not
-watched on the wire.
+**What ships.** One lock per Home Assistant is held from minting a token until everything asked with it
+has been answered, and, after a sign-in, until the other entries hold the new credentials. Everything
+that waited for it reads the entry's credentials afterwards, and writes into what the entry holds by
+then. An appliance being added gets a token minted for it, and its model and key are fetched in the same
+turn; with the token from its sign-in, the model was refused if another appliance had minted one since.
 
 **Open.**
-* **Whether it is the second session or the newer token that silences the first.** Two overlapping
-  fetches with one token, and one fetch with a token that has since been replaced, would tell them
-  apart. If it is only the session, looking up a model or an identity need not wait.
-* **A run against units whose keys rotate together.** The timeouts were seen on real units; for key
-  fetches the fix has been tested against a model of the service only. On two real units sharing one
-  account (2026-12-27) the version with the fix starts and controls normally, and two lookups made at
-  the same moment both signed in and got their answer. Those units are kept offline, so their keys do
-  not rotate and no key was fetched.
+* **Whether the replaced token is also what silences a key fetch.** The refusal above is the web
+  service's. The key comes over the MQTT gateway, where the symptom was silence. A second session may
+  matter there too: Haier's app keeps one gateway session per install, and hands a refreshed token to
+  it, while this integration opens one per fetch under the same client ID. The lock covers both.
+* **A run against units whose keys rotate together.** For key fetches the fix has been tested against a
+  model of the service only: the two units above are kept offline, so their keys do not rotate.
 * **Waiting counts against the short limits at startup** (6 s for a missing identity, 10 s for missing
   model rules). An entry that needs one of those while others fetch keys may have to try again at the
   next start.

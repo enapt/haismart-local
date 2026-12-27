@@ -24,6 +24,7 @@ from __future__ import annotations
 import contextlib
 import json
 import logging
+from collections.abc import AsyncIterator
 from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING, Any
@@ -931,23 +932,26 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
         self._discovered[CONF_DEVICE_ID] = device_id
         if name:
             self._discovered[CONF_NAME] = name
-        # digital model so the profile is correct for ANY model (best-effort)
-        if self._cloud is not None:
+        async with self._async_account_turn():
+            # digital model so the profile is correct for ANY model (best-effort)
+            if self._cloud is not None:
+                try:
+                    model = await self._cloud.get_digital_model(device_id)
+                    model = await self._async_add_device_rules(model)
+                    self._cloud_data[CONF_DIGITAL_MODEL] = json.dumps(model)
+                except (CloudError, OSError, RuntimeError, TimeoutError, ValueError) as err:
+                    # degrades the profile and the write validation, so it should not be invisible
+                    _LOGGER.warning("could not fetch the digital model for %s: %s", device_id, err)
+            # localKey from the cloud gateway — the whole point: no paste
             try:
-                model = await self._cloud.get_digital_model(device_id)
-                model = await self._async_add_device_rules(model)
-                self._cloud_data[CONF_DIGITAL_MODEL] = json.dumps(model)
-            except (CloudError, OSError, RuntimeError, TimeoutError, ValueError) as err:
-                # degrades the profile and the write validation, so it should not be invisible
-                _LOGGER.warning("could not fetch the digital model for %s: %s", device_id, err)
-        # localKey from the cloud gateway — the whole point: no paste
-        try:
-            await self._async_fetch_key(device_id)
-        except (GatewayError, KeyError, OSError, RuntimeError, TimeoutError) as err:
-            # was silently swallowed, so neither the user nor the log knew anything had gone wrong
-            _LOGGER.warning("could not fetch the localKey for %s: %s", device_id, err)
-            self._local_key = None
-            self._key_error = _describe_key_failure(err)
+                self._local_key, self._localkey_version = await _async_fetch_localkey(
+                    self.hass, self._cloud_data, device_id
+                )
+            except (GatewayError, KeyError, OSError, RuntimeError, TimeoutError) as err:
+                # was silently swallowed, so neither the user nor the log knew anything went wrong
+                _LOGGER.warning("could not fetch the localKey for %s: %s", device_id, err)
+                self._local_key = None
+                self._key_error = _describe_key_failure(err)
         # resolve the LAN IP from mDNS so the user needn't type it either
         if not self._discovered.get(CONF_HOST):
             host = await _async_resolve_host(self.hass, device_id)
@@ -955,19 +959,19 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                 self._discovered[CONF_HOST] = host
         return await self._async_finish_or_ask_host()
 
-    async def _async_fetch_key(self, device_id: str) -> None:
-        """Fetch the localKey for the appliance being added; raises like the fetch itself.
+    @contextlib.asynccontextmanager
+    async def _async_account_turn(self) -> AsyncIterator[None]:
+        """This flow's turn on its account (:func:`key_service_lock`), with a token minted for it.
 
-        With a token minted for it, in the same turn. The one this flow signed in with may be
-        minutes old by now, and an appliance that took its turn in between has minted a newer one.
-        If no new token comes, the one in hand is still worth trying.
+        The one it signed in with may be minutes old by now, and an appliance that took its turn in
+        between has minted a newer one, which ends it. If no new token comes, the one in hand is
+        still worth trying.
         """
         async with key_service_lock(self.hass):
             if (cloud := await self._async_cloud_from_stored(self._cloud_data)) is not None:
+                self._cloud = cloud
                 self._cloud_data = _signed_in_data(self._cloud_data, cloud)
-            self._local_key, self._localkey_version = await _async_fetch_localkey(
-                self.hass, self._cloud_data, device_id
-            )
+            yield
 
     async def _async_finish_or_ask_host(self) -> ConfigFlowResult:
         """Create the entry when host + auto-fetched key are both known; otherwise ask for just the
@@ -1093,7 +1097,10 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
         """Try the cloud key fetch once more, then continue as normal."""
         device_id = self._discovered[CONF_DEVICE_ID]
         try:
-            await self._async_fetch_key(device_id)
+            async with self._async_account_turn():
+                self._local_key, self._localkey_version = await _async_fetch_localkey(
+                    self.hass, self._cloud_data, device_id
+                )
         except (GatewayError, KeyError, OSError, RuntimeError, TimeoutError) as err:
             _LOGGER.warning("retrying the localKey fetch for %s failed: %s", device_id, err)
             self._local_key = None
@@ -1194,7 +1201,7 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                 cloud.access_token = (
                     await cloud.refresh_token(data[CONF_REFRESH_TOKEN])
                 ).access_token
-            rows = await cloud.list_ac_products(model=model)
+                rows = await cloud.list_ac_products(model=model)
         except (CloudError, KeyError, OSError, RuntimeError, TimeoutError, ValueError) as err:
             _LOGGER.debug("region catalogue lookup failed for %r: %s", model, err)
             return None
@@ -1768,7 +1775,7 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             zone = str(user_input.get(CONF_ZONE_INFO, "")).strip().lstrip("+")
             device_id = entry.data[CONF_DEVICE_ID]
-            _cloud: HaierCloud | None = None
+            not_on_account = False
             try:
                 async with key_service_lock(self.hass):
                     _cloud, cloud_data = await _async_login_cloud(
@@ -1777,9 +1784,14 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                         zone,
                         transport=async_cloud_transport(self.hass),
                     )
-                    local_key, version = await _async_fetch_localkey(
-                        self.hass, cloud_data, device_id
-                    )
+                    try:
+                        local_key, version = await _async_fetch_localkey(
+                            self.hass, cloud_data, device_id
+                        )
+                    except (GatewayError, KeyError, OSError, RuntimeError, TimeoutError):
+                        # Asked before the turn ends: the next sign-in ends this one's token.
+                        not_on_account = await _async_account_lacks(_cloud, device_id)
+                        raise
                     # This sign-in superseded the terminal every other appliance on the account is
                     # using. Repairing one air conditioner must not be what breaks the next.
                     await self._async_share_after_login(_cloud, cloud_data)
@@ -1788,10 +1800,7 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                 placeholders = {"username": user_input[CONF_USERNAME], "zone": zone}
             except (CloudError, GatewayError, KeyError, OSError, RuntimeError, TimeoutError) as err:
                 _LOGGER.warning("re-fetching the localKey for %s failed: %s", device_id, err)
-                if _cloud is not None and await _async_account_lacks(_cloud, device_id):
-                    errors["base"] = "device_not_on_account"
-                else:
-                    errors["base"] = "cloud_unreachable"
+                errors["base"] = "device_not_on_account" if not_on_account else "cloud_unreachable"
             else:
                 return self.async_update_reload_and_abort(
                     entry,

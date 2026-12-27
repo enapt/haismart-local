@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import itertools
+import json
 import time
 from datetime import timedelta
 from types import SimpleNamespace
@@ -534,6 +535,148 @@ async def test_nothing_else_overtakes_a_refresh(hass: HomeAssistant, mock_uss, o
         await other(hass, coordinator)
         assert await refresh
     assert haier.uses > 2, "the other caller never reached Haier"
+
+
+@pytest.mark.parametrize(
+    "step",
+    [
+        lambda flow: flow._async_setup_cloud_device(_OTHER, None),
+        lambda flow: flow.async_step_key_retry(),
+    ],
+    ids=["fetch-key", "retry-key"],
+)
+async def test_an_appliance_being_added_gets_its_key_after_waiting(
+    hass: HomeAssistant, mock_uss, step
+) -> None:
+    """The refresh it waited for minted a newer token than the one it signed in with."""
+    entry = _gateway_entry(refresh_token="rt-durable", device_id="A1B2C3D4E501")
+    coordinator = await _setup_entry(hass, entry)
+    haier = _OneRequestAtATime()
+    adding = _flow(hass)
+    with (
+        patch(REFRESH, side_effect=haier.refresh_token),
+        patch(GATEWAY, haier.fetch),
+        patch("custom_components.haismart.config_flow.get_localkey_via_gateway", haier.fetch),
+    ):
+        refresh = hass.async_create_task(coordinator._async_gateway_refresh())
+        await asyncio.sleep(0.04)
+        await step(adding)
+        assert await refresh
+    assert adding._local_key == "0123456789abcdef0123456789abcdef"
+    assert adding._cloud_data["access_token"] == haier._minted
+
+
+async def test_an_appliance_being_added_tries_the_token_it_has_when_no_new_one_comes(
+    hass: HomeAssistant,
+) -> None:
+    adding = _flow(hass)
+    asked = []
+
+    def fetch(creds, device_id, *, timeout):
+        asked.append(creds.access_token)
+        return LocalKey(key="0123456789abcdef0123456789abcdef", version=5)
+
+    with (
+        patch(REFRESH, side_effect=CloudConnectionError("down")),
+        patch("custom_components.haismart.config_flow.get_localkey_via_gateway", fetch),
+    ):
+        await adding.async_step_key_retry()
+    assert asked == ["tok-abc"]
+    assert adding._local_key == "0123456789abcdef0123456789abcdef"
+
+
+# What an entry stores can change while something else waits its turn. These hold the turn, change
+# the entry as its holder would, and then look at what the one that waited used and wrote.
+
+_BARE_MODEL = json.dumps({"attributes": [{"name": "onOffStatus", "value": "true"}]})
+_LOOKUPS = {
+    "diagnostics": lambda c: c.async_fresh_shadow(),
+    "identity": lambda c: c.async_topup_identity(),
+    "model-rules": lambda c: c.async_fetch_model_rules(),
+}
+
+
+async def _run_after(hass: HomeAssistant, entry, lookup, stored: dict) -> list[str]:
+    """Start `lookup` while the account is in use, store `stored`, let go; the tokens it used."""
+    used = []
+
+    async def refresh_token(token):
+        used.append(token)
+        return SimpleNamespace(access_token="tok-minted", refresh_token="", identify="")
+
+    listed = SimpleNamespace(device_id="A1B2C3D4E501", name="AC", model="AS25", prod_no="AA0000000",
+                             uplus_id="F" * 64, device_type="02012", online=True)
+    cloud = "custom_components.haismart.coordinator.HaierCloud"
+    with (
+        patch(REFRESH, side_effect=refresh_token),
+        patch(f"{cloud}.list_devices_v2", return_value=[listed]),
+        patch(f"{cloud}.get_digital_model", return_value={}),
+        patch(f"{cloud}.get_device_config",
+              return_value={"attributes": [], "invisible_attributes": []}),
+    ):
+        async with key_service_lock(hass):
+            waiting = hass.async_create_task(lookup(entry.runtime_data))
+            await asyncio.sleep(0.01)
+            hass.config_entries.async_update_entry(entry, data={**entry.data, **stored})
+        await waiting
+    return used
+
+
+@pytest.mark.parametrize("lookup", _LOOKUPS.values(), ids=_LOOKUPS)
+async def test_a_lookup_that_waited_uses_and_keeps_the_newer_sign_in(
+    hass: HomeAssistant, mock_uss, lookup
+) -> None:
+    entry = _gateway_entry(refresh_token="rt-old", device_id="A1B2C3D4E501")
+    await _setup_entry(hass, entry)
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "digital_model": _BARE_MODEL}
+    )
+    newer = {"refresh_token": "rt-newer", "cloud_client_id": "D" * 32}
+    used = await _run_after(hass, entry, lookup, newer)
+    assert used == ["rt-newer"]
+    assert {k: entry.data[k] for k in newer} == newer
+
+
+@pytest.mark.parametrize("name", ["identity", "model-rules"])
+async def test_a_lookup_that_waited_keeps_the_key_fetched_meanwhile(
+    hass: HomeAssistant, mock_uss, name: str
+) -> None:
+    entry = _gateway_entry(refresh_token="rt-durable", device_id="A1B2C3D4E501")
+    await _setup_entry(hass, entry)
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, "digital_model": _BARE_MODEL}
+    )
+    fetched = {"local_key": "f" * 32, CONF_LOCALKEY_VERSION: 99}
+    await _run_after(hass, entry, _LOOKUPS[name], fetched)
+    assert {k: entry.data[k] for k in fetched} == fetched
+    # ... and what the lookup was for is stored beside it
+    if name == "identity":
+        assert entry.data["device_type"] == "02012"
+    else:
+        assert "invisible_attributes" in json.loads(entry.data["digital_model"])
+
+
+async def test_an_identity_learned_meanwhile_is_not_replaced(hass: HomeAssistant, mock_uss) -> None:
+    entry = _gateway_entry(refresh_token="rt-durable", device_id="A1B2C3D4E501")
+    await _setup_entry(hass, entry)
+    assert not entry.data.get("device_type")
+    await _run_after(hass, entry, _LOOKUPS["identity"], {"device_type": "0201200a"})
+    assert entry.data["device_type"] == "0201200a"
+
+
+async def test_a_key_refresh_keeps_an_address_that_changed_meanwhile(
+    hass: HomeAssistant, mock_uss
+) -> None:
+    entry = _gateway_entry(refresh_token="rt-durable", device_id="A1B2C3D4E501")
+    coordinator = await _setup_entry(hass, entry)
+    haier = _OneRequestAtATime()
+    with patch(REFRESH, side_effect=haier.refresh_token), patch(GATEWAY, haier.fetch):
+        refresh = hass.async_create_task(coordinator._async_gateway_refresh())
+        await asyncio.sleep(0.04)
+        hass.config_entries.async_update_entry(entry, data={**entry.data, "host": "192.168.1.77"})
+        assert await refresh
+    assert entry.data["host"] == "192.168.1.77"
+    assert entry.data[CONF_LOCALKEY_VERSION] == 5
 
 
 @pytest.mark.parametrize("step", ["account", "login"])

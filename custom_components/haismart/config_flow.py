@@ -942,10 +942,7 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
                 _LOGGER.warning("could not fetch the digital model for %s: %s", device_id, err)
         # localKey from the cloud gateway — the whole point: no paste
         try:
-            async with key_service_lock(self.hass):
-                self._local_key, self._localkey_version = await _async_fetch_localkey(
-                    self.hass, self._cloud_data, device_id
-                )
+            await self._async_fetch_key(device_id)
         except (GatewayError, KeyError, OSError, RuntimeError, TimeoutError) as err:
             # was silently swallowed, so neither the user nor the log knew anything had gone wrong
             _LOGGER.warning("could not fetch the localKey for %s: %s", device_id, err)
@@ -957,6 +954,20 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
             if host:
                 self._discovered[CONF_HOST] = host
         return await self._async_finish_or_ask_host()
+
+    async def _async_fetch_key(self, device_id: str) -> None:
+        """Fetch the localKey for the appliance being added; raises like the fetch itself.
+
+        With a token minted for it, in the same turn. The one this flow signed in with may be
+        minutes old by now, and an appliance that took its turn in between has minted a newer one.
+        If no new token comes, the one in hand is still worth trying.
+        """
+        async with key_service_lock(self.hass):
+            if (cloud := await self._async_cloud_from_stored(self._cloud_data)) is not None:
+                self._cloud_data = _signed_in_data(self._cloud_data, cloud)
+            self._local_key, self._localkey_version = await _async_fetch_localkey(
+                self.hass, self._cloud_data, device_id
+            )
 
     async def _async_finish_or_ask_host(self) -> ConfigFlowResult:
         """Create the entry when host + auto-fetched key are both known; otherwise ask for just the
@@ -1082,10 +1093,7 @@ class HaismartConfigFlow(ConfigFlow, domain=DOMAIN):
         """Try the cloud key fetch once more, then continue as normal."""
         device_id = self._discovered[CONF_DEVICE_ID]
         try:
-            async with key_service_lock(self.hass):
-                self._local_key, self._localkey_version = await _async_fetch_localkey(
-                    self.hass, self._cloud_data, device_id
-                )
+            await self._async_fetch_key(device_id)
         except (GatewayError, KeyError, OSError, RuntimeError, TimeoutError) as err:
             _LOGGER.warning("retrying the localKey fetch for %s failed: %s", device_id, err)
             self._local_key = None

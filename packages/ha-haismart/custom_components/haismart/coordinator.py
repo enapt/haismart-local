@@ -3811,7 +3811,6 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         mean a unit covered by the fallback never fetched its own — the fallback masking the real
         thing, which is the wrong way round.
         """
-        data = self.config_entry.data
         stored = _stored_digital_model(self.config_entry)
         if not stored:
             return False
@@ -3834,7 +3833,7 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.digital_model = merged
         self.hass.config_entries.async_update_entry(
             self.config_entry,
-            data={**data, CONF_DIGITAL_MODEL: json.dumps(merged)},
+            data={**self.config_entry.data, CONF_DIGITAL_MODEL: json.dumps(merged)},
         )
         _LOGGER.info(
             "model rules for %s: %d rule(s), %d co-command constraint(s)", self.device_id,
@@ -4004,21 +4003,11 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         be produced offline, which is exactly when they are most often asked for.
         """
         data = self.config_entry.data
-        usdk_client_id = data.get(CONF_CLOUD_CLIENT_ID)
-        refresh = data.get(CONF_REFRESH_TOKEN)
-        if not usdk_client_id or not refresh:
+        if not data.get(CONF_CLOUD_CLIENT_ID) or not data.get(CONF_REFRESH_TOKEN):
             return None
         try:
-            cloud = HaierCloud(
-                replace(SEA_APP_CREDENTIALS, client_id=usdk_client_id),
-                data.get(CONF_ACCESS_TOKEN) or "",
-                zone_info=data.get(CONF_ZONE_INFO, "0"),
-                identify=data.get(CONF_IDENTIFY),
-                transport=async_cloud_transport(self.hass),
-            )
             async with asyncio.timeout(_SHADOW_REFRESH_TIMEOUT):
-                async with key_service_lock(self.hass):
-                    cloud.access_token = (await cloud.refresh_token(refresh)).access_token
+                cloud = await self._async_account_cloud()
                 model = await cloud.get_digital_model(self.device_id)
         except (CloudError, KeyError, OSError, RuntimeError, TimeoutError, ValueError) as err:
             _LOGGER.debug("no fresh shadow for %s: %s", self.device_id, err)
@@ -4052,22 +4041,10 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         otherwise survives every restart and can only be cleared by deleting the appliance and
         adding it again.
         """
-        data = self.config_entry.data
-        usdk_client_id = data.get(CONF_CLOUD_CLIENT_ID)
-        if not usdk_client_id:
+        if not self.config_entry.data.get(CONF_CLOUD_CLIENT_ID):
             return False
         try:
-            cloud = HaierCloud(
-                replace(SEA_APP_CREDENTIALS, client_id=usdk_client_id),
-                data.get(CONF_ACCESS_TOKEN) or "",
-                zone_info=data.get(CONF_ZONE_INFO, "0"),
-                identify=data.get(CONF_IDENTIFY),
-                transport=async_cloud_transport(self.hass),
-            )
-            async with key_service_lock(self.hass):
-                cloud.access_token = (
-                    await cloud.refresh_token(data[CONF_REFRESH_TOKEN])
-                ).access_token
+            cloud = await self._async_account_cloud()
             device = next(
                 (d for d in await cloud.list_devices_v2()
                  if d.device_id.upper() == self.device_id.upper()), None
@@ -4077,6 +4054,8 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return False
         if device is None:
             return False
+        # Read here, not before the requests: the key or the account may have changed meanwhile.
+        data = self.config_entry.data
         # A code the appliance has disowned counts as absent, whatever is stored (see above) -- but
         # only if the list is answering about the same appliance. The check that condemned the
         # stored code was "your code publishes a different uPlusId than this appliance reports", so
@@ -4117,24 +4096,32 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.device_type = learned.get(CONF_DEVICE_TYPE, self.device_type)
         return True
 
-    async def _async_account_published_model(self) -> dict[str, Any] | None:
-        """The published model via the signed-in account's resource service, or ``None``."""
-        data = self.config_entry.data
-        usdk_client_id = data.get(CONF_CLOUD_CLIENT_ID)
-        if not usdk_client_id:
-            return None
-        try:
+    async def _async_account_cloud(self) -> HaierCloud:
+        """A client signed in with this entry's account. Raises when the account does not answer.
+
+        The credentials are read once it is our turn (see :func:`key_service_lock`): a sign-in
+        that finished while this waited has replaced the ones the entry held before.
+        """
+        async with key_service_lock(self.hass):
+            data = self.config_entry.data
             cloud = HaierCloud(
-                replace(SEA_APP_CREDENTIALS, client_id=usdk_client_id),
+                replace(SEA_APP_CREDENTIALS, client_id=data[CONF_CLOUD_CLIENT_ID]),
                 data.get(CONF_ACCESS_TOKEN) or "",
                 zone_info=data.get(CONF_ZONE_INFO, "0"),
                 identify=data.get(CONF_IDENTIFY),
                 transport=async_cloud_transport(self.hass),
             )
-            async with key_service_lock(self.hass):
-                cloud.access_token = (
-                    await cloud.refresh_token(data[CONF_REFRESH_TOKEN])
-                ).access_token
+            cloud.access_token = (
+                await cloud.refresh_token(data[CONF_REFRESH_TOKEN])
+            ).access_token
+        return cloud
+
+    async def _async_account_published_model(self) -> dict[str, Any] | None:
+        """The published model via the signed-in account's resource service, or ``None``."""
+        if not self.config_entry.data.get(CONF_CLOUD_CLIENT_ID):
+            return None
+        try:
+            cloud = await self._async_account_cloud()
             device = next(
                 (d for d in await cloud.list_devices_v2()
                  if d.device_id.upper() == self.device_id.upper()), None
@@ -4249,6 +4236,6 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if identify and identify != data.get(CONF_IDENTIFY):
             updates[CONF_IDENTIFY] = identify
         self.hass.config_entries.async_update_entry(
-            self.config_entry, data={**data, **updates}
+            self.config_entry, data={**self.config_entry.data, **updates}
         )
         return True

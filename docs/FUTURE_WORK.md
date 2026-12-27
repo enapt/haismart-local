@@ -21,6 +21,36 @@ keeps its own when it moves between the two sections. Expect the sequence to hav
 
 ## Open items
 
+### 86. Several appliances on one account take turns — why overlapping key fetches fail is not known, and the fix has not run against real units
+
+**2026-12-26, PR #24 (@waqaskhawaja).** With several air conditioners on one account, keys that rotated
+at about the same time left some entries asking for a new sign-in, with `no localKey response within
+8.0s` in the log. Each of those fetched its key at the first try when reloaded on its own.
+
+**What ships.** One lock per Home Assistant is held while a token is minted and a key fetched with it,
+and until a new sign-in has been stored on the other entries. Everything that waited for it reads the
+entry's credentials afterwards, and writes into what the entry holds by then. Before that, a lookup that
+had started earlier could put the replaced key or sign-in back. An appliance being added fetches its
+key with a token minted in the same turn.
+
+**What is known about the cause.** Haier's app keeps one gateway session per install, hands a refreshed
+token to that session, shares one running refresh between callers, and does send several appliances'
+key requests without waiting for each reply. This integration opens a new session for each fetch,
+under the same client ID, so two at once is what the app never does. That is read from the app, not
+watched on the wire.
+
+**Open.**
+* **Whether it is the second session or the newer token that silences the first.** Two overlapping
+  fetches with one token, and one fetch with a token that has since been replaced, would tell them
+  apart. If it is only the session, looking up a model or an identity need not wait.
+* **A run against units whose keys rotate together.** The timeouts were seen on real units; the fix has
+  been tested against a model of the service only.
+* **Waiting counts against the short limits at startup** (6 s for a missing identity, 10 s for missing
+  model rules). An entry that needs one of those while others fetch keys may have to try again at the
+  next start.
+* **The lock covers every account, with no limit on the wait.** While Haier's service does not answer,
+  each appliance ahead in the queue can add up to about 25 seconds.
+
 ### 84. Heat on a unit with no model of its own — offered once the unit has been seen in heat mode; never on the heat-capability bit alone; confirmed on the reporter's unit
 
 **2026-12-16, issue #23.** A 7.1 kW ducted heat pump (`Conducto Wind AD24M-LM`, module `KZW-W001`, first

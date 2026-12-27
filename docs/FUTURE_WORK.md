@@ -21,7 +21,7 @@ keeps its own when it moves between the two sections. Expect the sequence to hav
 
 ## Open items
 
-### 86. Several appliances on one account take turns — why overlapping key fetches fail is not known, and the fix has not run against real units
+### 86. Several appliances on one account take turns — why overlapping key fetches fail is not known, and the fix has not been seen on keys that rotate together
 
 **2026-12-26, PR #24 (@waqaskhawaja).** With several air conditioners on one account, keys that rotated
 at about the same time left some entries asking for a new sign-in, with `no localKey response within
@@ -43,8 +43,11 @@ watched on the wire.
 * **Whether it is the second session or the newer token that silences the first.** Two overlapping
   fetches with one token, and one fetch with a token that has since been replaced, would tell them
   apart. If it is only the session, looking up a model or an identity need not wait.
-* **A run against units whose keys rotate together.** The timeouts were seen on real units; the fix has
-  been tested against a model of the service only.
+* **A run against units whose keys rotate together.** The timeouts were seen on real units; for key
+  fetches the fix has been tested against a model of the service only. On two real units sharing one
+  account (2026-12-27) the version with the fix starts and controls normally, and two lookups made at
+  the same moment both signed in and got their answer. Those units are kept offline, so their keys do
+  not rotate and no key was fetched.
 * **Waiting counts against the short limits at startup** (6 s for a missing identity, 10 s for missing
   model rules). An entry that needs one of those while others fetch keys may have to try again at the
   next start.

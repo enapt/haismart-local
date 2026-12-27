@@ -49,6 +49,11 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install pytest pytest-asyncio cryptography httpx aiodiscover
           python -m pip install ${{ matrix.install }}
+          # Again, held to the versions this Home Assistant pins for its own libraries. Its test
+          # package asks for some of them without a version, and a newer one can break every test:
+          # habluetooth 10 did, on 2026-12-20.
+          constraints=$(python -c "import pathlib, homeassistant; print(pathlib.Path(homeassistant.__file__).with_name('package_constraints.txt'))")
+          python -m pip install --constraint "$constraints" ${{ matrix.install }}
           python -c "import homeassistant.const as c; print('Home Assistant', c.__version__)"
       - name: Run all suites
         env:

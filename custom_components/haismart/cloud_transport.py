@@ -12,12 +12,28 @@ runs in an executor already.
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from .vendor.haismart_extractor.cloud import Transport, httpx_transport
 from homeassistant.core import HomeAssistant, callback
 
 _LOGGER = logging.getLogger(__name__)
+
+_KEY_SERVICE_LOCK = "haismart_key_service_lock"
+
+
+@callback
+def key_service_lock(hass: HomeAssistant) -> asyncio.Lock:
+    """The lock held around every use of an account that Haier may answer only one of at a time.
+
+    Entries added from one account share its CLIENTID and refreshToken, so Haier sees a single
+    terminal however many appliances there are. Keys can rotate together, and refreshes that
+    overlapped then timed out without a reply. The likely reason is that a newer token or request
+    replaces the one before it, so minting a token, fetching the key with it and storing a new
+    sign-in on the entries all take turns. Not reentrant: never call one holder from another.
+    """
+    return hass.data.setdefault(_KEY_SERVICE_LOCK, asyncio.Lock())
 
 
 @callback

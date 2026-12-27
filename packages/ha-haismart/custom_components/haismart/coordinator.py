@@ -139,7 +139,7 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util.hass_dict import HassKey
 
-from .cloud_transport import async_cloud_transport
+from .cloud_transport import async_cloud_transport, key_service_lock
 from .const import (
     BIGDATA_MAX_AGE,
     CONF_ABSENT_READINGS,
@@ -4017,7 +4017,8 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 transport=async_cloud_transport(self.hass),
             )
             async with asyncio.timeout(_SHADOW_REFRESH_TIMEOUT):
-                cloud.access_token = (await cloud.refresh_token(refresh)).access_token
+                async with key_service_lock(self.hass):
+                    cloud.access_token = (await cloud.refresh_token(refresh)).access_token
                 model = await cloud.get_digital_model(self.device_id)
         except (CloudError, KeyError, OSError, RuntimeError, TimeoutError, ValueError) as err:
             _LOGGER.debug("no fresh shadow for %s: %s", self.device_id, err)
@@ -4063,9 +4064,10 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 identify=data.get(CONF_IDENTIFY),
                 transport=async_cloud_transport(self.hass),
             )
-            cloud.access_token = (
-                await cloud.refresh_token(data[CONF_REFRESH_TOKEN])
-            ).access_token
+            async with key_service_lock(self.hass):
+                cloud.access_token = (
+                    await cloud.refresh_token(data[CONF_REFRESH_TOKEN])
+                ).access_token
             device = next(
                 (d for d in await cloud.list_devices_v2()
                  if d.device_id.upper() == self.device_id.upper()), None
@@ -4129,9 +4131,10 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 identify=data.get(CONF_IDENTIFY),
                 transport=async_cloud_transport(self.hass),
             )
-            cloud.access_token = (
-                await cloud.refresh_token(data[CONF_REFRESH_TOKEN])
-            ).access_token
+            async with key_service_lock(self.hass):
+                cloud.access_token = (
+                    await cloud.refresh_token(data[CONF_REFRESH_TOKEN])
+                ).access_token
             device = next(
                 (d for d in await cloud.list_devices_v2()
                  if d.device_id.upper() == self.device_id.upper()), None
@@ -4147,6 +4150,11 @@ class HaismartCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return None
 
     async def _async_gateway_refresh(self) -> bool:
+        """Re-fetch the localKey, one appliance at a time (see :func:`key_service_lock`)."""
+        async with key_service_lock(self.hass):
+            return await self._async_gateway_refresh_locked()
+
+    async def _async_gateway_refresh_locked(self) -> bool:
         """Fetch the current localKey from the cloud MQTT gateway and update it in place.
 
         Returns ``True`` on success (key + version updated on ``self`` and persisted to the config
